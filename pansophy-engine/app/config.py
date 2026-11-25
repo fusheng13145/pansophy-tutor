@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     engine_host: str = '0.0.0.0'
     engine_port: int = 8001
 
+    # 文档分块（字符口径）
+    chunk_size: int = 500
+    chunk_overlap: int = 100
+
     # Neo4j 图谱主存储（由引擎经 Bolt 访问）
     neo4j_uri: str = 'bolt://localhost:7687'
     neo4j_username: str = 'neo4j'
