@@ -1,0 +1,26 @@
+"""引擎配置：全部从环境变量 / .env 读取，敏感值不写日志、不回显。"""
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file='.env', extra='ignore')
+
+    # 服务
+    engine_host: str = '0.0.0.0'
+    engine_port: int = 8001
+
+    # Neo4j 图谱主存储（由引擎经 Bolt 访问）
+    neo4j_uri: str = 'bolt://localhost:7687'
+    neo4j_username: str = 'neo4j'
+    neo4j_password: str = ''
+
+    # 大模型 / 嵌入提供方（可插拔：ollama 本地 或 deepseek 云端兼容接口）
+    llm_provider: str = 'ollama'
+    ollama_api_url: str = 'http://localhost:11434'
+    model: str = 'deepseek-r1:7b'
+    embeddings_model: str = 'nomic-embed-text:latest'
+    deepseek_api_key: str = ''
+    deepseek_model: str = 'deepseek-chat'
+
+
+settings = Settings()

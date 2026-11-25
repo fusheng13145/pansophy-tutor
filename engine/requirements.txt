@@ -1,0 +1,29 @@
+# ===== HTTP 服务面 =====
+fastapi==0.136.1
+uvicorn==0.46.0
+pydantic==2.13.2
+pydantic-settings==2.10.1
+httpx==0.28.1
+python-dotenv==1.0.1
+
+# ===== 检索与向量化（RAG 链路，RAG 任务阶段安装验证）=====
+numpy>=1.26,<3
+jieba>=0.42,<1
+rank-bm25>=0.2,<1
+faiss-cpu>=1.8,<2
+sentence-transformers>=3,<6
+
+# ===== 文档解析 =====
+pypdf>=5,<7
+docx2txt>=0.8,<1
+
+# ===== 图谱（Neo4j 主存储 + 本地图结构备用）=====
+neo4j>=6,<7
+networkx>=3.3,<4
+
+# ===== 大模型接入（可插拔提供方）=====
+langchain-core>=0.3,<2
+langchain-ollama>=0.3,<1
+
+# ===== 测试 =====
+pytest>=8,<9
