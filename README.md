@@ -19,11 +19,11 @@
 
 ```
 pansophy-tutor/
-├── docs/            # 需求、排期、验收、论文研读（权威依据）
-├── backend/         # 应用服务层：接口、RBAC、业务编排、引擎适配
-├── engine/          # 检索增强层：Python FastAPI（KG + RAG）
-├── frontend/        # 前端 SPA
-└── deploy/          # 中间件编排样例
+├── docs/                # 需求、排期、验收、论文研读（权威依据）
+├── pansophy-backend/    # 应用服务层：接口、RBAC、业务编排、引擎适配
+├── pansophy-engine/     # 检索增强层：Python FastAPI（KG + RAG）
+├── pansophy-frontend/   # 前端 SPA
+└── deploy/              # 中间件编排样例
 ```
 
 ## 端口规划
@@ -42,9 +42,9 @@ pansophy-tutor/
 
 1. 复制环境变量模板并填写：`cp .env.example .env`
 2. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`
-3. 后端：见 `backend/`，`mvn spring-boot:run`
-4. 引擎：见 `engine/`，`uvicorn app.main:app --reload --port 8001`
-5. 前端：见 `frontend/`，`npm run dev`
+3. 后端：见 `pansophy-backend/`，`mvn spring-boot:run`
+4. 引擎：见 `pansophy-engine/`，`uvicorn app.main:app --reload --port 8001`
+5. 前端：见 `pansophy-frontend/`，`npm run dev`
 
 ## 环境要求
 

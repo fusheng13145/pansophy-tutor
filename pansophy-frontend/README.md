@@ -1,0 +1,48 @@
+# pansophy-frontend · 泛知助教前端
+
+基于 Vue 3 + TypeScript + Vite 的单页应用，对应需求文档中的前端交互层：智能问答、知识可视化、学习路径、知识库与管理后台界面。
+
+## 技术栈
+
+- Vue 3（`<script setup>` SFC）
+- TypeScript
+- Vite 8
+- Pinia（状态管理）
+- Vue Router 4
+- axios（统一请求层）
+- ECharts（图谱 / 图表可视化）
+- dayjs、dompurify
+
+## 目录结构
+
+```
+src/
+├── api/          # 请求层：request.ts 实例与拦截器，按业务域拆分模块
+├── router/       # 路由表与登录 / 角色守卫
+├── stores/       # Pinia 状态（user 等）
+├── views/        # 页面：student / teacher / admin
+├── components/   # 通用组件
+├── types/        # 前端类型定义
+├── utils/        # 工具函数
+├── config/       # 前端静态配置
+└── assets/       # 静态资源
+```
+
+## 常用脚本
+
+```bash
+npm install        # 安装依赖
+npm run dev        # 开发服务器，http://localhost:5173
+npm run build      # 类型检查 + 生产构建
+npm run preview    # 预览生产产物
+```
+
+## 接口代理
+
+开发态 Vite 将 `/api` 代理到后端 `http://127.0.0.1:8080`，后端控制器路径自带 `/api/v1` 前缀，代理不做前缀剥离。
+
+## 对接说明
+
+- 请求拦截器自动携带 `Authorization: Bearer <token>`（token 存于 user store）；
+- 响应拦截器统一处理 401 / 403 / 503 与错误透传（鉴权阶段补齐）；
+- 渲染的外部内容须经 DOMPurify 消毒，防 XSS。

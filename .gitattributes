@@ -1,0 +1,20 @@
+# 统一文本换行：仓库内默认 LF；Windows 脚本保留 CRLF
+* text=auto eol=lf
+
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# 二进制资产
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.jar   binary
+*.zip   binary
+*.woff  binary
+*.woff2 binary
+
+# 矢量图按文本处理
+*.svg   text eol=lf

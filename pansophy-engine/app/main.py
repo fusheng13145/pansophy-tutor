@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from app.common.contract import EngineResponse
 from app.config import settings
 
-app = FastAPI(title='pansophy-tutor engine', version='0.1.0')
+app = FastAPI(title='pansophy-engine', version='0.1.0')
 
 
 @app.exception_handler(Exception)

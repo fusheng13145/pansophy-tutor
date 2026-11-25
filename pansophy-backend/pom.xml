@@ -12,9 +12,9 @@
     </parent>
 
     <groupId>com.pansophy</groupId>
-    <artifactId>tutor-backend</artifactId>
+    <artifactId>pansophy-backend</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>tutor-backend</name>
+    <name>pansophy-backend</name>
     <description>泛知助教应用服务层</description>
 
     <properties>
