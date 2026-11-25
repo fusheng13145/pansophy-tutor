@@ -30,6 +30,7 @@ engine:
 app:
   jwt:
     secret: ${APP_JWT_SECRET:change-me-to-a-long-random-secret}
+    expiration-seconds: ${APP_JWT_EXPIRATION_SECONDS:86400}
 
 springdoc:
   swagger-ui:
