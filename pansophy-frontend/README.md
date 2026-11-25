@@ -32,7 +32,7 @@ src/
 
 ```bash
 npm install        # 安装依赖
-npm run dev        # 开发服务器，http://localhost:5173
+npm run dev        # 开发服务器，http://127.0.0.1:5180
 npm run build      # 类型检查 + 生产构建
 npm run preview    # 预览生产产物
 ```
@@ -44,5 +44,5 @@ npm run preview    # 预览生产产物
 ## 对接说明
 
 - 请求拦截器自动携带 `Authorization: Bearer <token>`（token 存于 user store）；
-- 响应拦截器统一处理 401 / 403 / 503 与错误透传（鉴权阶段补齐）；
+- 响应拦截器统一解包响应信封，401 清理登录态并跳转登录页，业务错误信息透传展示；
 - 渲染的外部内容须经 DOMPurify 消毒，防 XSS。

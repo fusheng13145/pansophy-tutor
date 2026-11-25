@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance } from 'axios'
+import router from '@/router'
 import { useUserStore } from '@/stores/user'
 
 const request: AxiosInstance = axios.create({
@@ -17,8 +18,16 @@ request.interceptors.request.use((config) => {
 request.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    // TODO(AU): 401 跳登录、403 提示无权限、503 标注降级状态；骨架阶段先透传错误
-    return Promise.reject(error)
+    const status: number | undefined = error.response?.status
+    const message: string = error.response?.data?.message ?? '请求失败，请稍后重试'
+    if (status === 401) {
+      const user = useUserStore()
+      user.clear()
+      if (router.currentRoute.value.name !== 'login') {
+        router.push({ name: 'login' })
+      }
+    }
+    return Promise.reject(new Error(message))
   },
 )
 
