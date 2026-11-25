@@ -2,6 +2,7 @@ package com.pansophy.tutor.auth.controller;
 
 import com.pansophy.tutor.auth.dto.LoginRequest;
 import com.pansophy.tutor.auth.dto.LoginResponse;
+import com.pansophy.tutor.auth.dto.RegisterRequest;
 import com.pansophy.tutor.auth.dto.UserView;
 import com.pansophy.tutor.auth.service.AuthService;
 import com.pansophy.tutor.common.ApiResponse;
@@ -33,6 +34,12 @@ public class AuthController {
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request,
                                             HttpServletRequest servletRequest) {
         return ApiResponse.ok(authService.login(request, ClientInfo.from(servletRequest)));
+    }
+
+    @PostMapping("/register")
+    public ApiResponse<LoginResponse> register(@Valid @RequestBody RegisterRequest request,
+                                                HttpServletRequest servletRequest) {
+        return ApiResponse.ok(authService.register(request, ClientInfo.from(servletRequest)));
     }
 
     @PostMapping("/logout")

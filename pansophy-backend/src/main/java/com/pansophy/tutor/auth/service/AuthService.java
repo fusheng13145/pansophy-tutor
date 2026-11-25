@@ -3,6 +3,7 @@ package com.pansophy.tutor.auth.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pansophy.tutor.auth.dto.LoginRequest;
 import com.pansophy.tutor.auth.dto.LoginResponse;
+import com.pansophy.tutor.auth.dto.RegisterRequest;
 import com.pansophy.tutor.auth.dto.UserView;
 import com.pansophy.tutor.auth.entity.LoginLog;
 import com.pansophy.tutor.auth.entity.LoginStatus;
@@ -17,6 +18,7 @@ import com.pansophy.tutor.common.exception.BusinessException;
 import com.pansophy.tutor.common.exception.ErrorCode;
 import com.pansophy.tutor.common.web.ClientInfo;
 import com.pansophy.tutor.security.JwtTokenProvider;
+import com.pansophy.tutor.security.Role;
 import io.jsonwebtoken.Claims;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,8 +28,8 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 
 /**
- * 认证服务：登录签发会话、登出吊销会话、当前用户查询。
- * 登录失败与成功均写 login_logs；审计写失败不反噬认证主流程。
+ * 认证服务：登录签发会话、自助注册、登出吊销会话、当前用户查询。
+ * 注册角色由系统强制为 STUDENT，调用方不能指定角色；登录成功 / 失败均写 login_logs。
  */
 @Service
 public class AuthService {
@@ -39,15 +41,17 @@ public class AuthService {
     private final LoginLogMapper loginLogMapper;
     private final JwtTokenProvider tokenProvider;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordPolicy passwordPolicy;
 
     public AuthService(UserMapper userMapper, UserSessionMapper sessionMapper,
                        LoginLogMapper loginLogMapper, JwtTokenProvider tokenProvider,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy) {
         this.userMapper = userMapper;
         this.sessionMapper = sessionMapper;
         this.loginLogMapper = loginLogMapper;
         this.tokenProvider = tokenProvider;
         this.passwordEncoder = passwordEncoder;
+        this.passwordPolicy = passwordPolicy;
     }
 
     public LoginResponse login(LoginRequest request, ClientInfo client) {
@@ -68,27 +72,30 @@ public class AuthService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
 
-        LocalDateTime now = LocalDateTime.now();
-        String jti = tokenProvider.generateJti();
-        String token = tokenProvider.createToken(user.getId(), user.getUsername(), jti);
-
-        UserSession session = new UserSession();
-        session.setUserId(user.getId());
-        session.setSessionUid(jti);
-        session.setTokenHash(JwtTokenProvider.sha256Hex(token));
-        session.setDevice(client.device());
-        session.setIpAddress(client.ip());
-        session.setUserAgent(truncate(client.userAgent(), 500));
-        session.setStatus(SessionStatus.ACTIVE.name());
-        session.setExpiresAt(now.plusSeconds(tokenProvider.getExpirationSeconds()));
-        session.setLastActivityAt(now);
-        sessionMapper.insert(session);
-
-        user.setLastLoginAt(now);
-        userMapper.updateById(user);
-
+        LoginResponse response = issueSession(user, client);
         saveLog(user.getId(), user.getUsername(), LoginStatus.SUCCESS, client, null);
-        return new LoginResponse(token, tokenProvider.getExpirationSeconds(), UserView.from(user));
+        return response;
+    }
+
+    /** 自助注册：强制学生角色，注册成功后直接建立会话。 */
+    public LoginResponse register(RegisterRequest request, ClientInfo client) {
+        String username = request.username().trim();
+        if (userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getUsername, username)) > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "账号已存在");
+        }
+        passwordPolicy.validate(request.password());
+
+        User user = new User();
+        user.setUsername(username);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        user.setNickname(request.nickname());
+        user.setRole(Role.STUDENT.name());
+        user.setStatus(UserStatus.ACTIVE.name());
+        userMapper.insert(user);
+
+        LoginResponse response = issueSession(user, client);
+        saveLog(user.getId(), user.getUsername(), LoginStatus.SUCCESS, client, "自助注册");
+        return response;
     }
 
     /** 吊销当前令牌对应会话；令牌无效时幂等返回。 */
@@ -116,6 +123,30 @@ public class AuthService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "用户不存在");
         }
         return UserView.from(user);
+    }
+
+    /** 签发令牌、落会话记录并刷新最近登录时间。 */
+    private LoginResponse issueSession(User user, ClientInfo client) {
+        LocalDateTime now = LocalDateTime.now();
+        String jti = tokenProvider.generateJti();
+        String token = tokenProvider.createToken(user.getId(), user.getUsername(), jti);
+
+        UserSession session = new UserSession();
+        session.setUserId(user.getId());
+        session.setSessionUid(jti);
+        session.setTokenHash(JwtTokenProvider.sha256Hex(token));
+        session.setDevice(client.device());
+        session.setIpAddress(client.ip());
+        session.setUserAgent(truncate(client.userAgent(), 500));
+        session.setStatus(SessionStatus.ACTIVE.name());
+        session.setExpiresAt(now.plusSeconds(tokenProvider.getExpirationSeconds()));
+        session.setLastActivityAt(now);
+        sessionMapper.insert(session);
+
+        user.setLastLoginAt(now);
+        userMapper.updateById(user);
+
+        return new LoginResponse(token, tokenProvider.getExpirationSeconds(), UserView.from(user));
     }
 
     private void saveLog(Long userId, String username, LoginStatus status, ClientInfo client, String reason) {

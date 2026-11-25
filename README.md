@@ -31,7 +31,7 @@ pansophy-tutor/
 | 服务 | 端口 | 暴露范围 |
 | --- | --- | --- |
 | 后端 API | 8080 | 本机 / 网关反代 |
-| 前端 dev server | 5173 | 仅开发态，生产静态托管 |
+| 前端 dev server | 5180 | 仅开发态，生产静态托管 |
 | AI 引擎 | 8001 | 仅本机 / 内网 |
 | MySQL | 3306 | 仅本机 / 内网 |
 | Redis | 6379 | 仅本机 / 内网 |
@@ -45,6 +45,18 @@ pansophy-tutor/
 3. 后端：见 `pansophy-backend/`，`mvn spring-boot:run`
 4. 引擎：见 `pansophy-engine/`，`uvicorn app.main:app --reload --port 8001`
 5. 前端：见 `pansophy-frontend/`，`npm run dev`
+
+## 初始演示账号
+
+首次启动由 Flyway 迁移 `V2__seed_users.sql` 写入三个种子账号，仅用于本地演示，部署前应修改密码或删除：
+
+| 角色 | 账号 | 初始密码 |
+| --- | --- | --- |
+| 管理员 ADMIN | `admin` | `Admin@12345` |
+| 教师 TEACHER | `teacher` | `Teacher@123` |
+| 学生 STUDENT | `student` | `Student@123` |
+
+学生可通过注册页自助注册（默认学生角色）；教师、管理员由后台分配。
 
 ## 环境要求
 
