@@ -33,5 +33,13 @@ class Settings(BaseSettings):
     embedding_min_score: float = 0.0
     embedding_timeout: float = 5.0
 
+    # 混合检索（T3.2）：关键词 BM25 路 + 向量路，RRF 倒数排名融合
+    retrieval_top_k: int = 5
+    keyword_top_k: int = 5
+    vector_top_k: int = 5
+    rrf_k: int = 60
+    keyword_weight: float = 0.4
+    vector_weight: float = 0.6
+
 
 settings = Settings()

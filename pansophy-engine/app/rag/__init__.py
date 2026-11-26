@@ -1,4 +1,4 @@
-"""检索域：嵌入向量化与向量索引（T3.1）。"""
+"""检索域：嵌入向量化、关键词索引与混合检索（T3.1 / T3.2）。"""
 from .embedding import (
     EmbeddingUnavailableError,
     Embedder,
@@ -6,6 +6,8 @@ from .embedding import (
     OllamaEmbedder,
 )
 from .factory import build_embedder
+from .hybrid import HybridRetriever, rrf_fuse
+from .keyword_index import Bm25KeywordIndex, KeywordIndex, tokenize_keywords
 from .models import EmbeddingRecord, SearchHit
 from .vector_index import InMemoryVectorIndex, VectorIndex, cosine_similarity
 
@@ -15,6 +17,11 @@ __all__ = [
     "HashFallbackEmbedder",
     "OllamaEmbedder",
     "build_embedder",
+    "HybridRetriever",
+    "rrf_fuse",
+    "Bm25KeywordIndex",
+    "KeywordIndex",
+    "tokenize_keywords",
     "EmbeddingRecord",
     "SearchHit",
     "InMemoryVectorIndex",

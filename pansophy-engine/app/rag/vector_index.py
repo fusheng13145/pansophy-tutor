@@ -23,6 +23,16 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
     return dot / (norm_a * norm_b)
 
 
+def _in_scope(record: EmbeddingRecord, course_id: int | None,
+              chapter_id: int | None) -> bool:
+    """课程 / 章节归属过滤；入参为 None 时不限制。"""
+    if course_id is not None and record.course_id != course_id:
+        return False
+    if chapter_id is not None and record.chapter_id != chapter_id:
+        return False
+    return True
+
+
 class VectorIndex(Protocol):
     """向量索引统一接口。"""
 
@@ -33,8 +43,10 @@ class VectorIndex(Protocol):
         """批量写入。"""
 
     def search(self, query_vector: list[float], k: int = 5,
-               min_score: float | None = None) -> list[SearchHit]:
-        """按相似度召回前 k 条；min_score 为可选相似度下限。"""
+               min_score: float | None = None,
+               course_id: int | None = None,
+               chapter_id: int | None = None) -> list[SearchHit]:
+        """按相似度召回前 k 条；min_score 为可选相似度下限，course/chapter 限定归属范围。"""
 
     def rebuild(self, records: list[EmbeddingRecord]) -> None:
         """清空并以给定集合重建索引。"""
@@ -60,9 +72,13 @@ class InMemoryVectorIndex:
             self.upsert(record)
 
     def search(self, query_vector: list[float], k: int = 5,
-               min_score: float | None = None) -> list[SearchHit]:
+               min_score: float | None = None,
+               course_id: int | None = None,
+               chapter_id: int | None = None) -> list[SearchHit]:
         scored: list[SearchHit] = []
         for record in self._records.values():
+            if not _in_scope(record, course_id, chapter_id):
+                continue
             score = cosine_similarity(query_vector, record.vector)
             if min_score is not None and score < min_score:
                 continue
