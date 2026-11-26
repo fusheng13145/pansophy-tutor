@@ -1,0 +1,109 @@
+package com.pansophy.tutor.engine;
+
+import com.pansophy.tutor.security.CurrentUser;
+import com.pansophy.tutor.security.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+/**
+ * 后端 → AI 引擎适配层（T4.3）：统一封装协议转换、身份与内部密钥透传、超时控制与异常降级。
+ *
+ * <p>边界口径：业务服务通过本客户端调用引擎，引擎不反向写入业务数据；引擎不可达或返回
+ * UNAVAILABLE 时抛出 {@link EngineUnavailableException}，由全局处理器转 503，不伪装成功。
+ */
+@Component
+public class EngineClient {
+
+    private final RestClient restClient;
+    private final String internalKey;
+
+    @Autowired
+    public EngineClient(@Value("${engine.base-url:http://localhost:8001}") String baseUrl,
+                        @Value("${engine.internal-key:}") String internalKey,
+                        @Value("${engine.connect-timeout-ms:2000}") long connectTimeoutMs,
+                        @Value("${engine.read-timeout-ms:3000}") long readTimeoutMs) {
+        this(buildClient(baseUrl, connectTimeoutMs, readTimeoutMs), internalKey);
+    }
+
+    /** 测试/扩展点构造器：直接注入已配置的 RestClient。 */
+    EngineClient(RestClient restClient, String internalKey) {
+        this.restClient = restClient;
+        this.internalKey = internalKey;
+    }
+
+    private static RestClient buildClient(String baseUrl, long connectTimeoutMs, long readTimeoutMs) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout((int) connectTimeoutMs);
+        factory.setReadTimeout((int) readTimeoutMs);
+        return RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
+    }
+
+    /** GET 调用引擎并按统一信封解析。 */
+    public EngineEnvelope get(String path) {
+        return exchange(path, HttpMethod.GET, null);
+    }
+
+    /** POST 调用引擎并按统一信封解析，body 为请求载荷。 */
+    public EngineEnvelope post(String path, Object body) {
+        return exchange(path, HttpMethod.POST, body);
+    }
+
+    /**
+     * 轻量可达性探测：仅判断引擎是否响应，不解析业务信封；供健康状态面板使用。
+     * 探测失败返回 {@code false}，不向上抛异常。
+     */
+    public boolean isReachable() {
+        try {
+            restClient.get().uri("/health").retrieve().toBodilessEntity();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private EngineEnvelope exchange(String path, HttpMethod method, Object body) {
+        ResponseEntity<EngineEnvelope> response;
+        try {
+            var request = restClient.method(method).uri(path).headers(headers -> {
+                if (internalKey != null && !internalKey.isBlank()) {
+                    headers.set("X-Internal-Key", internalKey);
+                }
+                CurrentUser currentUser = SecurityUtils.currentUser();
+                if (currentUser != null) {
+                    headers.set("X-User-Id", String.valueOf(currentUser.userId()));
+                    headers.set("X-Username", currentUser.username());
+                    headers.set("X-Role", currentUser.role());
+                }
+            });
+            var requestWithBody = body != null ? request.body(body) : request;
+            response = requestWithBody.retrieve().toEntity(EngineEnvelope.class);
+        } catch (ResourceAccessException e) {
+            throw new EngineUnavailableException("AI 引擎连接超时或不可达", e);
+        } catch (HttpServerErrorException e) {
+            throw new EngineUnavailableException("AI 引擎返回上游错误：" + e.getStatusCode().value(), e);
+        } catch (HttpClientErrorException e) {
+            throw new EngineException("AI 引擎拒绝请求：" + e.getStatusCode().value(), e);
+        } catch (RestClientException e) {
+            throw new EngineException("AI 引擎响应异常：" + e.getMessage(), e);
+        }
+
+        EngineEnvelope envelope = response.getBody();
+        if (envelope == null) {
+            throw new EngineException("AI 引擎响应为空");
+        }
+        if (envelope.isUnavailable()) {
+            throw new EngineUnavailableException(
+                    "AI 引擎处于不可用状态：" + (envelope.message() == null ? "" : envelope.message()));
+        }
+        return envelope;
+    }
+}

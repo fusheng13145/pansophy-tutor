@@ -26,6 +26,8 @@ minio:
 engine:
   base-url: ${ENGINE_BASE_URL:http://localhost:8001}
   internal-key: ${ENGINE_INTERNAL_KEY:}
+  connect-timeout-ms: ${ENGINE_CONNECT_TIMEOUT_MS:2000}
+  read-timeout-ms: ${ENGINE_READ_TIMEOUT_MS:3000}
 
 app:
   jwt:

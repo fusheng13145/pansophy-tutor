@@ -18,6 +18,7 @@ import com.pansophy.tutor.admin.mapper.SystemConfigMapper;
 import com.pansophy.tutor.auth.entity.LoginLog;
 import com.pansophy.tutor.auth.mapper.LoginLogMapper;
 import com.pansophy.tutor.common.web.PageResult;
+import com.pansophy.tutor.engine.EngineClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -40,19 +41,22 @@ public class AuditQueryService {
     private final SystemConfigMapper systemConfigMapper;
     private final DataSource dataSource;
     private final StringRedisTemplate redisTemplate;
+    private final EngineClient engineClient;
 
     public AuditQueryService(OperationLogMapper operationLogMapper,
                              LoginLogMapper loginLogMapper,
                              AiCallLogMapper aiCallLogMapper,
                              SystemConfigMapper systemConfigMapper,
                              DataSource dataSource,
-                             StringRedisTemplate redisTemplate) {
+                             StringRedisTemplate redisTemplate,
+                             EngineClient engineClient) {
         this.operationLogMapper = operationLogMapper;
         this.loginLogMapper = loginLogMapper;
         this.aiCallLogMapper = aiCallLogMapper;
         this.systemConfigMapper = systemConfigMapper;
         this.dataSource = dataSource;
         this.redisTemplate = redisTemplate;
+        this.engineClient = engineClient;
     }
 
     public PageResult<OperationLogView> operationLogs(Long userId, String action, String status,
@@ -121,7 +125,7 @@ public class AuditQueryService {
         dependencies.add(probeRedis());
         dependencies.add(new HealthView.Dependency("neo4j", "UNKNOWN", "图谱存储探测未接入"));
         dependencies.add(new HealthView.Dependency("minio", "UNKNOWN", "对象存储探测未接入"));
-        dependencies.add(new HealthView.Dependency("engine", "UNKNOWN", "引擎服务探测未接入"));
+        dependencies.add(probeEngine());
         String overall = dependencies.stream().anyMatch(d -> "DOWN".equals(d.status())) ? "DOWN" : "UP";
         return HealthView.of("pansophy-backend", overall, dependencies);
     }
@@ -145,6 +149,16 @@ public class AuditQueryService {
                     : new HealthView.Dependency("redis", "DOWN", "异常响应");
         } catch (Exception e) {
             return new HealthView.Dependency("redis", "DOWN", e.getClass().getSimpleName());
+        }
+    }
+
+    private HealthView.Dependency probeEngine() {
+        try {
+            return engineClient.isReachable()
+                    ? new HealthView.Dependency("engine", "UP", "引擎响应正常")
+                    : new HealthView.Dependency("engine", "DOWN", "引擎不可达或超时");
+        } catch (Exception e) {
+            return new HealthView.Dependency("engine", "DOWN", e.getClass().getSimpleName());
         }
     }
 }
