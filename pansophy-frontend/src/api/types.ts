@@ -23,3 +23,95 @@ export interface LoginResponse {
   expiresIn: number
   user: UserView
 }
+
+/** 通用分页结果。 */
+export interface PageResult<T> {
+  records: T[]
+  total: number
+  page: number
+  size: number
+}
+
+/** 操作日志视图。 */
+export interface OperationLogView {
+  id: number
+  userId: number | null
+  username: string | null
+  module: string | null
+  action: string | null
+  target: string | null
+  targetId: string | null
+  ip: string | null
+  method: string | null
+  durationMs: number | null
+  status: string | null
+  errorMsg: string | null
+  createdAt: string | null
+}
+
+/** 登录日志视图。 */
+export interface LoginLogView {
+  id: number
+  userId: number | null
+  username: string | null
+  loginStatus: string | null
+  ipAddress: string | null
+  failureReason: string | null
+  createdAt: string | null
+}
+
+/** AI 调用明细视图。 */
+export interface AiUsageView {
+  id: number
+  userId: number | null
+  courseId: number | null
+  sessionUid: string | null
+  scene: string | null
+  provider: string | null
+  model: string | null
+  promptTokens: number | null
+  completionTokens: number | null
+  durationMs: number | null
+  success: number | null
+  errorMsg: string | null
+  createdAt: string | null
+}
+
+/** AI 用量汇总。 */
+export interface AiUsageSummary {
+  totalCalls: number
+  successCalls: number
+  failedCalls: number
+  totalPromptTokens: number
+  totalCompletionTokens: number
+}
+
+/** AI 用量分页 + 汇总。 */
+export interface AiUsagePage {
+  page: PageResult<AiUsageView>
+  summary: AiUsageSummary
+}
+
+/** 系统配置视图（敏感项不回显值）。 */
+export interface ConfigView {
+  configKey: string
+  configGroup: string | null
+  configType: string | null
+  description: string | null
+  isPublic: number | null
+  value: string | null
+}
+
+/** 依赖健康状态。 */
+export interface HealthDependency {
+  name: string
+  status: 'UP' | 'DOWN' | 'UNKNOWN' | string
+  detail: string | null
+}
+
+/** 健康状态视图。 */
+export interface HealthView {
+  service: string
+  status: string
+  dependencies: HealthDependency[]
+}

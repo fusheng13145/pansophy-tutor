@@ -80,6 +80,9 @@ async function onLogout() {
             <span class="placeholder-hint">待对应模块接入</span>
           </div>
         </div>
+        <div v-if="userStore.role === 'ADMIN'" class="home-actions">
+          <router-link class="btn btn-ghost" to="/admin/audit">进入管理审计</router-link>
+        </div>
       </section>
     </main>
   </div>
