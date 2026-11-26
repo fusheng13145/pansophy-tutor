@@ -19,7 +19,7 @@
 
 ```
 pansophy-tutor/
-├── docs/                # 需求、排期、验收、论文研读（权威依据）
+├── docs/                # 需求/排期/验收/论文研读（权威依据）+ 阶段一方案归档（范围基线、架构契约、语料与授权、评测规划、图谱 Schema）
 ├── pansophy-backend/    # 应用服务层：接口、RBAC、业务编排、引擎适配
 ├── pansophy-engine/     # 检索增强层：Python FastAPI（KG + RAG）
 ├── pansophy-frontend/   # 前端 SPA
