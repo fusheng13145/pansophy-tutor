@@ -5,9 +5,11 @@ from fastapi.responses import JSONResponse
 from app.common.contract import EngineResponse
 from app.config import settings
 from app.kg.routes import router as kg_router
+from app.rag.routes import router as qa_router
 
 app = FastAPI(title='pansophy-engine', version='0.1.0')
 app.include_router(kg_router, prefix='/api/v1/kg')
+app.include_router(qa_router, prefix='/api/v1/rag')
 
 
 @app.exception_handler(Exception)

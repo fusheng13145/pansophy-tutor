@@ -1,0 +1,76 @@
+"""问答 HTTP 端点（T3.4 / QA-5、QA-6）。
+
+边界：本层只做请求解析、信封包装与不可用语义转换；检索、图谱增强、生成编排在
+:mod:`app.rag.qa`。课程归属与权限校验由后端在调用前完成，引擎信任内部透传身份头。
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from app.common.contract import EngineResponse
+from app.kg.llm import LlmUnavailableError
+from app.rag.qa import QaService, build_qa_service
+
+router = APIRouter()
+
+
+class QaAskRequest(BaseModel):
+    question: str
+    course_ref: str | None = None
+    course_id: int | None = None
+    chapter_id: int | None = None
+    history: list[dict] = Field(default_factory=list)
+
+
+def get_qa_service() -> QaService:
+    return build_qa_service()
+
+
+def _hit_payload(hits) -> list[dict]:
+    return [
+        {
+            "id": hit.record.id,
+            "text": hit.record.text,
+            "meta": hit.record.meta,
+            "score": hit.score,
+        }
+        for hit in hits
+    ]
+
+
+@router.post("/ask")
+def ask(body: QaAskRequest, service: QaService = Depends(get_qa_service)) -> EngineResponse:
+    question = body.question.strip()
+    if not question:
+        return EngineResponse(code=400, message="问题不能为空", mode="DEGRADED")
+
+    try:
+        result = service.answer(
+            question,
+            course_ref=body.course_ref,
+            course_id=body.course_id,
+            chapter_id=body.chapter_id,
+            history=body.history,
+        )
+    except LlmUnavailableError:
+        return EngineResponse(
+            code=503,
+            message="对话模型不可用，已降级",
+            mode="UNAVAILABLE",
+        )
+
+    return EngineResponse(
+        code=0,
+        message="ok",
+        mode=result.mode,
+        data={
+            "answer": result.answer,
+            "provider": result.provider,
+            "model": result.model,
+            "used_llm": result.used_llm,
+            "graph_degraded": result.graph_degraded,
+            "hits": _hit_payload(result.hits),
+        },
+        sources=[c.model_dump(mode="json") for c in result.citations],
+    )

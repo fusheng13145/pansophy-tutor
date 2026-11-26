@@ -1,0 +1,153 @@
+"""T3.4 问答生成与溯源测试：编排链路、保守回答、降级与不可用语义（不触达真实模型/库）。"""
+import pytest
+from fastapi.testclient import TestClient
+
+from app.common.contract import SourceCitation
+from app.kg.llm import LlmUnavailableError
+from app.main import app
+from app.rag.graph_context import GraphContext
+from app.rag.models import EmbeddingRecord, SearchHit
+from app.rag.qa import QaResult, QaService
+from app.rag.routes import get_qa_service
+
+
+# ── 桩件 ──────────────────────────────────────────────────────────────────
+
+class _FakeRetriever:
+    def __init__(self, hits: list[SearchHit]) -> None:
+        self._hits = hits
+        self.queries: list[str] = []
+
+    def retrieve(self, query, *, k=None, course_id=None, chapter_id=None) -> list[SearchHit]:
+        self.queries.append(query)
+        return self._hits
+
+
+class _FakeGraphBuilder:
+    def __init__(self, graph: GraphContext) -> None:
+        self._graph = graph
+
+    def build(self, query: str, course_ref: str) -> GraphContext:
+        return self._graph
+
+
+class _FakeLlm:
+    provider = "fake"
+    model = "fake-model"
+
+    def __init__(self, text: str = "基于课程资料的回答", *, fail: bool = False) -> None:
+        self._text = text
+        self._fail = fail
+        self.messages: list[list[dict]] = []
+
+    def chat(self, messages, *, temperature=None, max_tokens=None) -> str:
+        self.messages.append(messages)
+        if self._fail:
+            raise LlmUnavailableError("model down")
+        return self._text
+
+
+def _hit(record_id: str, text: str, meta: dict[str, str]) -> SearchHit:
+    return SearchHit(
+        record=EmbeddingRecord(id=record_id, text=text, vector=[], meta=meta),
+        score=0.9,
+    )
+
+
+def _service(hits: list[SearchHit], graph: GraphContext, llm: _FakeLlm) -> QaService:
+    return QaService(_FakeRetriever(hits), _FakeGraphBuilder(graph), llm)
+
+
+# ── 编排服务 ──────────────────────────────────────────────────────────────
+
+def test_answer_uses_llm_and_maps_citations():
+    hits = [_hit("c1", "TCP 提供可靠传输", {"doc": "教材.pdf", "section": "5.9"})]
+    graph = GraphContext(matched=[], neighbors=[], relations=[])
+    llm = _FakeLlm("TCP 通过序号与确认实现可靠传输。")
+
+    result = _service(hits, graph, llm).answer("TCP 如何保证可靠传输？", course_ref="CS101")
+
+    assert result.answer == "TCP 通过序号与确认实现可靠传输。"
+    assert result.used_llm is True
+    assert result.mode == "FULL"
+    assert len(llm.messages) == 1
+    assert isinstance(result.citations[0], SourceCitation)
+    assert result.citations[0].doc == "教材.pdf"
+
+
+def test_fallback_answer_when_no_evidence_without_calling_llm():
+    graph = GraphContext()
+    llm = _FakeLlm("不应被调用的自由发挥")
+
+    result = _service([], graph, llm).answer("课程外的问题", course_ref="CS101")
+
+    assert result.used_llm is False
+    assert result.answer == "课程资料中未找到相关依据。"
+    assert result.citations == []
+    assert llm.messages == []
+
+
+def test_degraded_mode_when_graph_store_unavailable():
+    hits = [_hit("c1", "传输层负责端到端通信", {"doc": "教材.pdf", "section": "5.1"})]
+    graph = GraphContext(degraded=True)
+    llm = _FakeLlm("传输层相关说明。")
+
+    result = _service(hits, graph, llm).answer("传输层是什么", course_ref="CS101")
+
+    assert result.mode == "DEGRADED"
+    assert result.graph_degraded is True
+    assert result.used_llm is True
+
+
+# ── 路由信封 ───────────────────────────────────────────────────────────────
+
+class _StubQa:
+    def __init__(self, result: QaResult | None = None, *, fail: bool = False) -> None:
+        self._result = result
+        self._fail = fail
+
+    def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None, history=None):
+        if self._fail:
+            raise LlmUnavailableError("model down")
+        return self._result
+
+
+def _client(stub: _StubQa) -> TestClient:
+    app.dependency_overrides[get_qa_service] = lambda: stub
+    return TestClient(app)
+
+
+def test_ask_route_wraps_answer_and_sources():
+    result = QaResult(
+        answer="可靠传输由确认重传保障。",
+        citations=[SourceCitation(doc="教材.pdf", section="5.9")],
+        mode="FULL", provider="fake", model="fake-model", used_llm=True,
+    )
+    client = _client(_StubQa(result))
+
+    resp = client.post("/api/v1/rag/ask", json={"question": "TCP 可靠传输", "course_ref": "CS101"})
+
+    body = resp.json()
+    assert body["code"] == 0
+    assert body["data"]["answer"] == "可靠传输由确认重传保障。"
+    assert body["data"]["provider"] == "fake"
+    assert body["sources"][0]["doc"] == "教材.pdf"
+
+
+def test_ask_route_marks_unavailable_when_llm_down():
+    client = _client(_StubQa(fail=True))
+
+    resp = client.post("/api/v1/rag/ask", json={"question": "测试", "course_ref": "CS101"})
+
+    body = resp.json()
+    assert body["code"] == 503
+    assert body["mode"] == "UNAVAILABLE"
+
+
+def test_ask_route_rejects_empty_question():
+    client = _client(_StubQa())
+
+    resp = client.post("/api/v1/rag/ask", json={"question": "   "})
+
+    body = resp.json()
+    assert body["code"] == 400

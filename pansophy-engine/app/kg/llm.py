@@ -24,6 +24,7 @@ class LlmClient(Protocol):
     """对话模型统一接口：消息序列 -> 模型文本。"""
 
     provider: str
+    model: str
 
     def chat(
         self,
@@ -52,6 +53,7 @@ class OpenAiCompatibleLlmClient:
         self._api_key = api_key
         self._timeout = timeout
         self.provider = provider
+        self.model = model
 
     def chat(
         self,
