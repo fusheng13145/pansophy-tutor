@@ -9,6 +9,9 @@ import com.pansophy.tutor.course.entity.Chapter;
 import com.pansophy.tutor.course.entity.Course;
 import com.pansophy.tutor.course.mapper.ChapterMapper;
 import com.pansophy.tutor.course.mapper.CourseMapper;
+import com.pansophy.tutor.security.CurrentUser;
+import com.pansophy.tutor.security.Role;
+import com.pansophy.tutor.security.SecurityUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -44,6 +47,31 @@ public class CourseService {
                 .eq(Chapter::getCourseId, courseId)
                 .orderByAsc(Chapter::getOrderIndex, Chapter::getId);
         return chapterMapper.selectList(wrapper).stream().map(ChapterView::from).toList();
+    }
+
+    /** 校验课程存在并返回实体（只读场景）。 */
+    public Course requireCourseEntity(Long id) {
+        return requireCourse(id);
+    }
+
+    /**
+     * 对象级归属校验：管理员全局可维护；教师仅可维护自己作为 owner 的课程；其余角色拒绝。
+     * 通过后返回课程实体，供调用方取课程编号作为图谱 course_ref。
+     */
+    public Course requireWritableCourse(Long id) {
+        Course course = requireCourse(id);
+        CurrentUser user = SecurityUtils.currentUser();
+        if (user == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "当前未登录");
+        }
+        if (Role.ADMIN.name().equals(user.role())) {
+            return course;
+        }
+        if (Role.TEACHER.name().equals(user.role())
+                && user.userId() != null && user.userId().equals(course.getOwnerId())) {
+            return course;
+        }
+        throw new BusinessException(ErrorCode.FORBIDDEN, "无权维护该课程的知识图谱");
     }
 
     private Course requireCourse(Long id) {

@@ -119,6 +119,10 @@ class ReviewService:
             course_ref, name, NodeStatus.PENDING, updated_by=by
         )
 
+    def set_status(self, course_ref: str, name: str, status: NodeStatus, *, by: str | None = None) -> bool:
+        """通用状态流转（候选 / 待校验 / 已确认）。"""
+        return self._repo.set_node_status(course_ref, name, status, updated_by=by)
+
     def reject(self, course_ref: str, name: str) -> bool:
         """拒绝候选：删除节点及其关联边（决策①甲）。"""
         return self._repo.delete_node(course_ref, name)
@@ -144,6 +148,18 @@ class ReviewService:
             course_ref, name, definition=definition, aliases=aliases,
             chapter=chapter, updated_by=by,
         )
+
+    # ── 人工补录（CR-2 / CR-6）─────────────────────────────────────────────
+
+    def add_node(self, node: KnowledgeNode) -> KnowledgeNode:
+        """手动录入知识点并入库。"""
+        self._repo.upsert_node(node)
+        return node
+
+    def add_relation(self, course_ref: str, rel: KnowledgeRelation) -> KnowledgeRelation:
+        """手动建立知识点间关系并入库。"""
+        self._repo.upsert_relation(rel, course_ref)
+        return rel
 
     # ── 实体对齐合并 ──────────────────────────────────────────────────────
 

@@ -200,3 +200,25 @@ def test_close_closes_driver():
     driver = _FakeDriver()
     _repository(driver).close()
     assert driver.closed is True
+
+
+def test_upsert_node_delegates_single_node():
+    driver = _FakeDriver()
+    node = KnowledgeNode(type=EntityType.CONCEPT, name="UDP协议", course_ref="CS101")
+    summary = _repository(driver).upsert_node(node)
+
+    assert summary.nodes_upserted == 1
+    node_payload = driver.sessions[0].tx.runs[0][1]["nodes"]
+    assert len(node_payload) == 1
+    assert node_payload[0]["name"] == "UDP协议"
+
+
+def test_upsert_relation_delegates_single_relation():
+    driver = _FakeDriver()
+    rel = KnowledgeRelation(source="传输层", target="UDP协议", type=RelationType.RELATED)
+    summary = _repository(driver).upsert_relation(rel, "CS101")
+
+    assert summary.relations_upserted == 1
+    rel_payload = driver.sessions[0].tx.runs[1][1]["rels"]
+    assert len(rel_payload) == 1
+    assert rel_payload[0]["target"] == "UDP协议"

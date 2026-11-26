@@ -57,6 +57,16 @@ public class EngineClient {
         return exchange(path, HttpMethod.POST, body);
     }
 
+    /** PUT 调用引擎并按统一信封解析，body 为请求载荷。 */
+    public EngineEnvelope put(String path, Object body) {
+        return exchange(path, HttpMethod.PUT, body);
+    }
+
+    /** DELETE 调用引擎并按统一信封解析。 */
+    public EngineEnvelope delete(String path) {
+        return exchange(path, HttpMethod.DELETE, null);
+    }
+
     /**
      * 轻量可达性探测：仅判断引擎是否响应，不解析业务信封；供健康状态面板使用。
      * 探测失败返回 {@code false}，不向上抛异常。

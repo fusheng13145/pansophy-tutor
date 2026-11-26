@@ -545,6 +545,18 @@ class Neo4jGraphRepository:
         except Exception as exc:
             raise GraphStoreUnavailableError(f"关系删除失败：{exc}") from exc
 
+    # ── 单条 upsert（T2.5 人工维护入口），复用批量 MERGE 语句 ──────────────
+
+    def upsert_node(self, node: KnowledgeNode) -> WriteSummary:
+        return self.upsert_graph(
+            KnowledgeGraph(course_ref=node.course_ref, nodes=[node], relations=[])
+        )
+
+    def upsert_relation(self, rel: KnowledgeRelation, course_ref: str) -> WriteSummary:
+        return self.upsert_graph(
+            KnowledgeGraph(course_ref=course_ref, nodes=[], relations=[rel])
+        )
+
 
 def build_repository() -> GraphRepository:
     """按配置装配 Neo4j 图谱仓储。"""
