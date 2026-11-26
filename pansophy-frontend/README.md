@@ -32,7 +32,7 @@ src/
 
 ```bash
 npm install        # 安装依赖
-npm run dev        # 开发服务器，http://127.0.0.1:5180
+npm run dev        # 开发服务器，http://localhost:5173
 npm run build      # 类型检查 + 生产构建
 npm run preview    # 预览生产产物
 ```

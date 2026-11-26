@@ -31,7 +31,7 @@ pansophy-tutor/
 | 服务 | 端口 | 暴露范围 |
 | --- | --- | --- |
 | 后端 API | 8080 | 本机 / 网关反代 |
-| 前端 dev server | 5180 | 仅开发态，生产静态托管 |
+| 前端 dev server | 5173 | 仅开发态，生产静态托管 |
 | AI 引擎 | 8001 | 仅本机 / 内网 |
 | MySQL | 3306 | 仅本机 / 内网 |
 | Redis | 6379 | 仅本机 / 内网 |
@@ -52,9 +52,9 @@ pansophy-tutor/
 
 | 角色 | 账号 | 初始密码 |
 | --- | --- | --- |
-| 管理员 ADMIN | `admin` | `Admin@12345` |
-| 教师 TEACHER | `teacher` | `Teacher@123` |
-| 学生 STUDENT | `student` | `Student@123` |
+| 管理员 ADMIN | `admin` | `123456` |
+| 教师 TEACHER | `teacher` | `123456` |
+| 学生 STUDENT | `student` | `123456` |
 
 学生可通过注册页自助注册（默认学生角色）；教师、管理员由后台分配。
 

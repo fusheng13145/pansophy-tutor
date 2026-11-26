@@ -10,9 +10,9 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5180,
+    port: 5173,
     strictPort: true,
-    host: '127.0.0.1',
+    host: 'localhost',
     proxy: {
       // 后端控制器路径自带 /api/v1 前缀，不做 rewrite 剥离
       '/api': {
