@@ -2,31 +2,48 @@ import { defineStore } from 'pinia'
 
 const THEME_KEY = 'pansophy.theme'
 
-export type Theme = 'dark' | 'light'
+export type ThemePreference = 'light' | 'dark' | 'system'
+export type ResolvedTheme = 'light' | 'dark'
 
-function readTheme(): Theme {
-  return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+function readPreference(): ThemePreference {
+  const raw = localStorage.getItem(THEME_KEY)
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'light'
 }
 
-/** 明暗主题偏好；默认暗色，选择持久化到本地。 */
+function systemTheme(): ResolvedTheme {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+/** 明暗主题偏好：明色 / 暗色 / 跟随系统；默认明色，选择持久化到本地。 */
 export const useThemeStore = defineStore('theme', {
   state: () => ({
-    theme: readTheme(),
+    preference: readPreference(),
   }),
   getters: {
-    isLight: (state) => state.theme === 'light',
+    effectiveTheme(state): ResolvedTheme {
+      return state.preference === 'system' ? systemTheme() : state.preference
+    },
+    isLight(): boolean {
+      return this.effectiveTheme === 'light'
+    },
   },
   actions: {
     apply() {
-      document.documentElement.dataset.theme = this.theme
+      document.documentElement.dataset.theme = this.effectiveTheme
     },
-    setTheme(theme: Theme) {
-      this.theme = theme
-      localStorage.setItem(THEME_KEY, theme)
+    setPreference(preference: ThemePreference) {
+      this.preference = preference
+      localStorage.setItem(THEME_KEY, preference)
       this.apply()
     },
-    toggle() {
-      this.setTheme(this.theme === 'light' ? 'dark' : 'light')
+    /** 循环切换：明色 → 暗色 → 跟随系统 → 明色。 */
+    cycle() {
+      const next: Record<ThemePreference, ThemePreference> = {
+        light: 'dark',
+        dark: 'system',
+        system: 'light',
+      }
+      this.setPreference(next[this.preference])
     },
   },
 })

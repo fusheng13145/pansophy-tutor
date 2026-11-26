@@ -8,5 +8,15 @@ import './style.css'
 const app = createApp(App)
 const pinia = createPinia()
 app.use(pinia)
-useThemeStore().apply()
+
+const theme = useThemeStore()
+theme.apply()
+window
+  .matchMedia('(prefers-color-scheme: dark)')
+  .addEventListener('change', () => {
+    if (theme.preference === 'system') {
+      theme.apply()
+    }
+  })
+
 app.use(router).mount('#app')
