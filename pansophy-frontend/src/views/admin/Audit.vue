@@ -270,13 +270,13 @@ onMounted(() => {
   padding: 8px 16px;
   font-size: 13px;
   font-family: var(--font-sans);
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--text-ghost);
   cursor: pointer;
   transition: var(--transition);
 }
 
 .tab-btn:hover {
-  color: #ffffff;
+  color: var(--text-on-hover);
   background: var(--color-panel-hover);
 }
 

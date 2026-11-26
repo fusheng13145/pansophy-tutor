@@ -1,5 +1,5 @@
 :root {
-  /* Colors */
+  /* Colors — 暗色（默认） */
   --color-near-black: #0a0a0b;
   --color-panel: rgba(255, 255, 255, 0.03);
   --color-panel-hover: rgba(255, 255, 255, 0.06);
@@ -10,10 +10,14 @@
   --color-green: #27ae60;
   --color-red: #eb5757;
 
-  /* Text */
+  /* Text — 暗色 */
   --text-primary: #ffffff;
   --text-muted: #8a8a94;
   --text-faint: rgba(255, 255, 255, 0.4);
+  --text-ghost: rgba(255, 255, 255, 0.7);
+  --text-on-hover: #ffffff;
+  --field-label: rgba(255, 255, 255, 0.6);
+  --input-focus-bg: rgba(255, 255, 255, 0.05);
 
   /* Typography */
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
@@ -31,6 +35,22 @@
   --radius: 8px;
 
   --transition: 150ms opacity ease;
+}
+
+/* 明色主题覆盖 */
+[data-theme='light'] {
+  --color-near-black: #f6f6f7;
+  --color-panel: #ffffff;
+  --color-panel-hover: #eeeeef;
+  --color-border: rgba(16, 16, 22, 0.12);
+
+  --text-primary: #191920;
+  --text-muted: #5c5c68;
+  --text-faint: rgba(20, 20, 28, 0.42);
+  --text-ghost: rgba(20, 20, 28, 0.72);
+  --text-on-hover: #191920;
+  --field-label: rgba(20, 20, 28, 0.66);
+  --input-focus-bg: rgba(16, 16, 22, 0.04);
 }
 
 * {
@@ -92,13 +112,19 @@ a {
 .btn-ghost {
   background: var(--color-panel);
   border: 1px solid var(--color-border);
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--text-ghost);
   padding: 0 14px;
 }
 
 .btn-ghost:hover {
-  color: #ffffff;
+  color: var(--text-on-hover);
   background: var(--color-panel-hover);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* ── 表单 ───────────────────────────────────────────────── */
@@ -117,7 +143,7 @@ a {
 
 .field-label {
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--field-label);
 }
 
 .field input {
@@ -139,7 +165,7 @@ a {
 .field input:focus {
   outline: none;
   border-color: rgba(94, 106, 210, 0.5);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--input-focus-bg);
 }
 
 .form-error {
@@ -229,17 +255,17 @@ a {
   padding: 8px 12px;
   border-radius: var(--radius);
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--text-ghost);
   transition: var(--transition);
 }
 
 .nav-link:hover {
-  color: #ffffff;
+  color: var(--text-on-hover);
   background: var(--color-panel-hover);
 }
 
 .nav-link.active {
-  color: #ffffff;
+  color: var(--text-on-hover);
   background: var(--color-panel-hover);
 }
 
