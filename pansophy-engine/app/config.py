@@ -26,5 +26,12 @@ class Settings(BaseSettings):
     deepseek_api_key: str = ''
     deepseek_model: str = 'deepseek-chat'
 
+    # 嵌入向量化（T3.1）：provider 取值 auto / ollama / fallback
+    # auto：优先 Ollama，不可达时回退哈希兜底并标注降级；fallback 为确定性哈希占位向量，非语义嵌入。
+    embedding_provider: str = 'fallback'
+    embedding_dimensions: int = 256
+    embedding_min_score: float = 0.0
+    embedding_timeout: float = 5.0
+
 
 settings = Settings()
