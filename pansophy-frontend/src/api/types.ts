@@ -115,3 +115,20 @@ export interface HealthView {
   status: string
   dependencies: HealthDependency[]
 }
+
+/** 知识库文档视图。 */
+export interface DocumentView {
+  id: number
+  courseId: number
+  chapterId: number | null
+  title: string
+  fileName: string
+  fileType: string | null
+  fileSize: number | null
+  version: number
+  status: string
+  chunkCount: number
+  uploaderId: number | null
+  createdAt: string | null
+  updatedAt: string | null
+}

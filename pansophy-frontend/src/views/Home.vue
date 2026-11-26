@@ -83,6 +83,9 @@ async function onLogout() {
         <div v-if="userStore.role === 'ADMIN'" class="home-actions">
           <router-link class="btn btn-ghost" to="/admin/audit">进入管理审计</router-link>
         </div>
+        <div class="home-actions">
+          <router-link class="btn btn-ghost" to="/documents">知识库文档</router-link>
+        </div>
       </section>
     </main>
   </div>

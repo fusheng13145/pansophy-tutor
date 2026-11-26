@@ -1,0 +1,66 @@
+package com.pansophy.tutor.kb.controller;
+
+import com.pansophy.tutor.common.ApiResponse;
+import com.pansophy.tutor.common.web.PageResult;
+import com.pansophy.tutor.kb.dto.DocumentUpdateRequest;
+import com.pansophy.tutor.kb.dto.DocumentView;
+import com.pansophy.tutor.kb.service.DocumentService;
+import com.pansophy.tutor.security.SecurityUtils;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/** 知识库文档接口：教师 / 管理员维护，学生只读。 */
+@RestController
+@RequestMapping("/api/v1/documents")
+public class DocumentController {
+
+    private final DocumentService documentService;
+
+    public DocumentController(DocumentService documentService) {
+        this.documentService = documentService;
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<DocumentView> upload(@RequestParam("file") MultipartFile file,
+                                            @RequestParam("courseId") Long courseId,
+                                            @RequestParam(value = "chapterId", required = false) Long chapterId) {
+        return ApiResponse.ok(documentService.upload(file, courseId, chapterId, SecurityUtils.currentUserId()));
+    }
+
+    @GetMapping
+    public ApiResponse<PageResult<DocumentView>> list(@RequestParam(required = false) Long courseId,
+                                                      @RequestParam(required = false) Long chapterId,
+                                                      @RequestParam(required = false) String keyword,
+                                                      @RequestParam(defaultValue = "1") int page,
+                                                      @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(documentService.list(courseId, chapterId, keyword, page, size));
+    }
+
+    @GetMapping("/{id}")
+    public ApiResponse<DocumentView> get(@PathVariable Long id) {
+        return ApiResponse.ok(documentService.get(id));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<DocumentView> update(@PathVariable Long id, @RequestBody DocumentUpdateRequest request) {
+        return ApiResponse.ok(documentService.update(id, request));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        documentService.delete(id);
+        return ApiResponse.ok(null);
+    }
+}
