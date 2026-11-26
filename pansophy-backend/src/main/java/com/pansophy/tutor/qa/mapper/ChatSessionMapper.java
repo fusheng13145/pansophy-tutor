@@ -1,0 +1,9 @@
+package com.pansophy.tutor.qa.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.pansophy.tutor.qa.entity.ChatSession;
+import org.apache.ibatis.annotations.Mapper;
+
+@Mapper
+public interface ChatSessionMapper extends BaseMapper<ChatSession> {
+}
