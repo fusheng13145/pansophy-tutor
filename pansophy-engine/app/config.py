@@ -21,14 +21,14 @@ class Settings(BaseSettings):
     # 大模型 / 嵌入提供方（可插拔：ollama 本地 或 deepseek 云端兼容接口）
     llm_provider: str = 'ollama'
     ollama_api_url: str = 'http://localhost:11434'
-    model: str = 'deepseek-r1:7b'
+    model: str = 'deepseek-r1:8b'
     embeddings_model: str = 'nomic-embed-text:latest'
     deepseek_api_key: str = ''
     deepseek_model: str = 'deepseek-chat'
 
     # 嵌入向量化（T3.1）：provider 取值 auto / ollama / fallback
     # auto：优先 Ollama，不可达时回退哈希兜底并标注降级；fallback 为确定性哈希占位向量，非语义嵌入。
-    embedding_provider: str = 'fallback'
+    embedding_provider: str = 'auto'
     embedding_dimensions: int = 256
     embedding_min_score: float = 0.0
     embedding_timeout: float = 5.0
