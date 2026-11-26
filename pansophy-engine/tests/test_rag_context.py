@@ -149,3 +149,48 @@ def test_extract_citations_dedupes_text_and_graph_sources():
     concept_source = next(c for c in citations if c.doc == "知识点")
     assert text_source.section == "5.9"
     assert concept_source.section == "TCP协议"
+
+
+# ── T3.4 补强：通识口径、限量与截断 ──────────────────────────────────────────
+
+def test_assemble_messages_uses_general_prompt_for_general_query():
+    graph = GraphContext()
+
+    general = assemble_messages("什么是网络协议", [], graph, general_knowledge=True)
+    course = assemble_messages("什么是网络协议", [], graph, general_knowledge=False)
+
+    assert "一般常识" in general[0]["content"]
+    assert "教学助教" in course[0]["content"]
+
+
+def test_node_definition_is_truncated_in_graph_block():
+    long_definition = "概念" * 120  # 240 字，超过 200 字上限
+    graph = GraphContext(matched=[_node("长定义节点", definition=long_definition)])
+
+    block = graph_block(graph)
+
+    assert "…" in block
+    assert long_definition not in block
+
+
+def test_match_nodes_caps_at_five_points():
+    nodes = [_node(f"术语{i}") for i in range(6)]
+    query = " ".join(f"术语{i}" for i in range(6))
+
+    matched = match_nodes(query, nodes)
+
+    assert len(matched) == 5
+
+
+def test_prerequisite_relations_capped_at_three():
+    nodes = [_node("传输层"), _node("A"), _node("B"), _node("C"), _node("D")]
+    relations = [
+        KnowledgeRelation(source=f"{chr(65 + i)}", target="传输层", type=RelationType.PRECEDES)
+        for i in range(4)
+    ]
+    builder = GraphContextBuilder(_FakeRepository(nodes, relations))
+
+    graph = builder.build("传输层", "CS101")
+
+    prerequisites = [r for r in graph.relations if r.type == RelationType.PRECEDES]
+    assert len(prerequisites) == 3

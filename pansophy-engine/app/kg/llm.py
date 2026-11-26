@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 from typing import Protocol, runtime_checkable
 
 import httpx
@@ -17,6 +18,19 @@ from app.config import settings
 
 class LlmUnavailableError(RuntimeError):
     """对话模型不可达、超时或响应不可用；上层据此降级，不把失败包装成成功。"""
+
+
+_THINK_TAG = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE = re.compile(r"```[a-zA-Z]*\n?(.*?)```", re.DOTALL)
+
+
+def sanitize_llm_text(text: str | None) -> str:
+    """清理模型原始输出：剥离思考链标签与代码块围栏，保留正文；空白返回空串。"""
+    if not text:
+        return ""
+    text = _THINK_TAG.sub("", text)
+    text = _CODE_FENCE.sub(r"\1", text)
+    return text.strip()
 
 
 @runtime_checkable
@@ -81,7 +95,10 @@ class OpenAiCompatibleLlmClient:
             )
             response.raise_for_status()
             data = response.json()
-            return data["choices"][0]["message"]["content"].strip()
+            content = sanitize_llm_text(data["choices"][0]["message"]["content"])
+            if not content:
+                raise LlmUnavailableError("对话模型未返回可用正文")
+            return content
         except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
             raise LlmUnavailableError(f"对话模型不可用：{exc}") from exc
 

@@ -83,7 +83,10 @@ class QaService:
                 hits=hits,
             )
 
-        messages = assemble_messages(question, hits, graph, history)
+        messages = assemble_messages(
+            question, hits, graph, history,
+            general_knowledge=not course_ref,
+        )
         answer_text = self._llm.chat(
             messages,
             temperature=settings.llm_temperature,

@@ -15,9 +15,23 @@ SYSTEM_PROMPT = """你是课程《计算机网络》的教学助教。请严格�
 2. 区分课程资料支持的结论与一般常识，依据不足时保守表述，不夸大确定性；
 3. 使用中文作答，条理清晰；引用知识点时给出其名称。"""
 
+GENERAL_SYSTEM_PROMPT = """你是课程学习助手。当前未限定具体课程：
+1. 通用概念可以回答，但必须注明属于一般常识，不得冒充课程资料结论；
+2. 涉及具体课程内容而上下文未覆盖时，明确回答“课程资料中未找到相关依据”，不得编造；
+3. 使用中文作答，条理清晰。"""
+
 # 图谱邻居 / 关系纳入上下文的上限，避免子图膨胀挤占生成窗口。
 MAX_GRAPH_NODES = 10
 MAX_GRAPH_RELATIONS = 10
+# 单个知识点定义注入提示词的字符上限。
+MAX_DESCRIPTION_LEN = 200
+
+
+def _trim_description(text: str | None) -> str:
+    if not text:
+        return ""
+    compact = " ".join(text.split())
+    return compact if len(compact) <= MAX_DESCRIPTION_LEN else compact[:MAX_DESCRIPTION_LEN] + "…"
 
 
 def _hit_block(hit: SearchHit, index: int) -> str:
@@ -28,7 +42,7 @@ def _hit_block(hit: SearchHit, index: int) -> str:
 
 
 def _node_line(node: KnowledgeNode) -> str:
-    definition = f"：{node.definition}" if node.definition else ""
+    definition = f"：{_trim_description(node.definition)}" if node.definition else ""
     chapter = f"〔{node.chapter}〕" if node.chapter else ""
     return f"- {node.name}{chapter}{definition}"
 
@@ -61,8 +75,13 @@ def assemble_messages(
     hits: list[SearchHit],
     graph: GraphContext,
     history: list[dict] | None = None,
+    *,
+    general_knowledge: bool = False,
 ) -> list[dict]:
-    """拼装模型消息序列：系统约束 + 多轮历史 + 本轮上下文与问题。"""
+    """拼装模型消息序列：系统约束 + 多轮历史 + 本轮上下文与问题。
+
+    ``general_knowledge`` 为 True 表示未限定课程的通识问答，采用区分一般常识的提示口径。
+    """
     text_blocks = "\n".join(_hit_block(hit, i) for i, hit in enumerate(hits, start=1))
     graph_text = graph_block(graph)
 
@@ -73,7 +92,8 @@ def assemble_messages(
         user_parts.append(graph_text)
     user_parts.append(f"\n问题：{question}")
 
-    messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    system_prompt = GENERAL_SYSTEM_PROMPT if general_knowledge else SYSTEM_PROMPT
+    messages: list[dict] = [{"role": "system", "content": system_prompt}]
     for entry in history or []:
         role = entry.get("role")
         content = entry.get("content")

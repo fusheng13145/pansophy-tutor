@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.kg.repository import GraphRepository, GraphStoreUnavailableError
-from app.kg.schema import KnowledgeNode, KnowledgeRelation
+from app.kg.schema import KnowledgeNode, KnowledgeRelation, RelationType
 
 
 @dataclass
@@ -25,6 +25,14 @@ class GraphContext:
     @property
     def is_empty(self) -> bool:
         return not self.matched and not self.relations
+
+
+# 命中知识点纳入上下文的数量上限（对齐蓝本证据限量口径）。
+MAX_MATCHED_POINTS = 5
+# 前置（前驱）关系纳入上下文的数量上限。
+MAX_PREREQUISITE_RELATIONS = 3
+# 其余单跳关系纳入上下文的数量上限。
+MAX_GRAPH_RELATIONS = 10
 
 
 def _normalize(text: str | None) -> str:
@@ -52,7 +60,7 @@ def match_nodes(query: str, nodes: list[KnowledgeNode]) -> list[KnowledgeNode]:
             if node.name not in seen:
                 matched.append(node)
                 seen.add(node.name)
-    return matched
+    return matched[:MAX_MATCHED_POINTS]
 
 
 class GraphContextBuilder:
@@ -75,6 +83,13 @@ class GraphContextBuilder:
             rel for rel in relations
             if rel.source in matched_names or rel.target in matched_names
         ]
+        # 前驱关系单独限量；其余单跳关系并入上下文，避免子图膨胀。
+        prerequisites = [rel for rel in hop_relations if rel.type == RelationType.PRECEDES]
+        others = [rel for rel in hop_relations if rel.type != RelationType.PRECEDES]
+        hop_relations = (
+            prerequisites[:MAX_PREREQUISITE_RELATIONS] + others[:MAX_GRAPH_RELATIONS]
+        )
+
         neighbor_names = {rel.source for rel in hop_relations}
         neighbor_names |= {rel.target for rel in hop_relations}
         neighbor_names -= matched_names
