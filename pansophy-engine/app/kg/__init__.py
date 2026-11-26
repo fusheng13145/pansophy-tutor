@@ -8,6 +8,7 @@ from .repository import (
     WriteSummary,
     build_repository,
 )
+from .service import GraphIngestionService, build_ingestion_service
 from .schema import (
     EntityType,
     KnowledgeGraph,
@@ -21,6 +22,7 @@ from .schema import (
 
 __all__ = [
     "EntityType",
+    "GraphIngestionService",
     "GraphRepository",
     "GraphStoreUnavailableError",
     "KnowledgeExtractor",
@@ -35,6 +37,7 @@ __all__ = [
     "RelationType",
     "WriteSummary",
     "build_extractor",
+    "build_ingestion_service",
     "build_repository",
     "normalize_relation",
 ]
