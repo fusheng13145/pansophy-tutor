@@ -18,13 +18,22 @@ class Settings(BaseSettings):
     neo4j_username: str = 'neo4j'
     neo4j_password: str = ''
 
-    # 大模型 / 嵌入提供方（可插拔：ollama 本地 或 deepseek 云端兼容接口）
+    # 大模型 / 嵌入提供方。对话模型生产以云端 OpenAI 兼容 API 为主线，
+    # ollama 仅为开发阶段省成本的本地替代，后期切换为 API；链路面向统一协议，不绑定本地后端。
     llm_provider: str = 'ollama'
     ollama_api_url: str = 'http://localhost:11434'
     model: str = 'deepseek-r1:8b'
     embeddings_model: str = 'nomic-embed-text:latest'
     deepseek_api_key: str = ''
     deepseek_model: str = 'deepseek-chat'
+
+    # 对话大模型（T2.2 抽取）：OpenAI 兼容 /v1/chat/completions
+    llm_timeout: float = 180.0
+    llm_temperature: float = 0.1
+    llm_max_tokens: int = 4096
+
+    # 知识点抽取：单段送模型的字符上限，超长章节回退按块调用
+    extract_max_chars: int = 2000
 
     # 嵌入向量化（T3.1）：provider 取值 auto / ollama / fallback
     # auto：优先 Ollama，不可达时回退哈希兜底并标注降级；fallback 为确定性哈希占位向量，非语义嵌入。
