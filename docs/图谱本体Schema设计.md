@@ -67,6 +67,9 @@ Course ──CONTAINS──▶ Chapter ──CONTAINS──▶ Concept ──CON
 | `course_ref` | 文本 | 关联课程业务元数据（课程编号 / ID） |
 | `chapter_ref` | 文本 | 关联章节业务元数据（章节 ID） |
 | `provenance` | 溯源对象 | 见 4.4 |
+| `created_at` | 时间 | 首次入库时间（KG-5 留痕） |
+| `updated_at` | 时间 | 最近一次校验 / 修正时间 |
+| `updated_by` | 文本 | 最近一次修正操作人（教师 / 管理员账号标识） |
 
 ### 4.2 关系属性
 
@@ -77,6 +80,9 @@ Course ──CONTAINS──▶ Chapter ──CONTAINS──▶ Concept ──CON
 | `raw_label` | 文本 | 抽取阶段原始关系标签，留痕 |
 | `confidence` | 浮点 | 抽取置信度，可为空 |
 | `provenance` | 溯源对象 | 关系依据的来源文本 |
+| `created_at` | 时间 | 首次入库时间（KG-5 留痕） |
+| `updated_at` | 时间 | 最近一次校验 / 修正时间 |
+| `updated_by` | 文本 | 最近一次修正操作人 |
 
 ### 4.3 节点治理状态机
 
