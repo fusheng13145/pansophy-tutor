@@ -2,31 +2,44 @@ package com.pansophy.tutor.kb.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pansophy.tutor.admin.service.OperationLogWriter;
 import com.pansophy.tutor.common.exception.BusinessException;
 import com.pansophy.tutor.common.exception.ErrorCode;
 import com.pansophy.tutor.common.web.PageResult;
+import com.pansophy.tutor.course.entity.Course;
+import com.pansophy.tutor.course.service.CourseService;
 import com.pansophy.tutor.kb.dto.DocumentUpdateRequest;
+import com.pansophy.tutor.kb.dto.DocumentVersionView;
 import com.pansophy.tutor.kb.dto.DocumentView;
 import com.pansophy.tutor.kb.entity.Document;
+import com.pansophy.tutor.kb.entity.DocumentChunk;
+import com.pansophy.tutor.kb.entity.DocumentVersion;
 import com.pansophy.tutor.kb.mapper.DocumentChunkMapper;
 import com.pansophy.tutor.kb.mapper.DocumentMapper;
+import com.pansophy.tutor.kb.mapper.DocumentVersionMapper;
 import com.pansophy.tutor.kb.storage.StorageService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 /**
- * 知识库文档管理（KB-1 ~ KB-5）：文档登记、列表筛选、归属更新与移除。
- * 文件本体走 {@link StorageService}；解析向量化与图谱关联在后续阶段接入，上传后状态为 PENDING。
+ * 知识库文档管理（KB-1 ~ KB-5）：文档登记、列表筛选、归属更新、内容替换与版本留痕。
+ *
+ * <p>文件本体走 {@link StorageService}；解析向量化与图谱关联在后续阶段接入，上传 / 替换后
+ * 状态为 PENDING。写操作先经课程对象级归属校验，再落审计留痕；历史版本保留文件引用以便回溯，
+ * 索引与图谱引用的增量清理见遗留钩子（KB-6 / E-6）。
  */
 @Service
 public class DocumentService {
 
-    /** 首版允许的文件类型。 */
+    /** 允许的文件类型。 */
     private static final Set<String> ALLOWED_SUFFIXES = Set.of("pdf", "docx", "txt");
 
     /** 单文件大小上限：20MB。 */
@@ -34,41 +47,38 @@ public class DocumentService {
 
     private final DocumentMapper documentMapper;
     private final DocumentChunkMapper chunkMapper;
+    private final DocumentVersionMapper versionMapper;
     private final StorageService storageService;
+    private final CourseService courseService;
+    private final OperationLogWriter auditWriter;
 
     public DocumentService(DocumentMapper documentMapper,
                            DocumentChunkMapper chunkMapper,
-                           StorageService storageService) {
+                           DocumentVersionMapper versionMapper,
+                           StorageService storageService,
+                           CourseService courseService,
+                           OperationLogWriter auditWriter) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
+        this.versionMapper = versionMapper;
         this.storageService = storageService;
+        this.courseService = courseService;
+        this.auditWriter = auditWriter;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public DocumentView upload(MultipartFile file, Long courseId, Long chapterId, Long uploaderId) {
-        if (file == null || file.isEmpty()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "上传文件为空");
-        }
-        if (file.getSize() > MAX_FILE_SIZE) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件超过 20MB 上限");
-        }
-        String originalName = file.getOriginalFilename() == null ? "未命名" : file.getOriginalFilename();
+        Course course = courseService.requireWritableCourse(courseId);
+        Long resolvedChapterId = courseService.requireChapterInCourse(courseId, chapterId);
+        byte[] content = validateAndRead(file);
+
+        String originalName = originalFileName(file);
         String suffix = suffixOf(originalName);
-        if (!ALLOWED_SUFFIXES.contains(suffix)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "仅支持 PDF、DOCX、TXT 格式");
-        }
-
-        byte[] content;
-        try {
-            content = file.getBytes();
-        } catch (IOException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "读取上传文件失败");
-        }
-
         String objectKey = storageService.store(originalName, content);
 
         Document document = new Document();
-        document.setCourseId(courseId);
-        document.setChapterId(chapterId);
+        document.setCourseId(course.getId());
+        document.setChapterId(resolvedChapterId);
         document.setTitle(stripExtension(originalName));
         document.setFileName(originalName);
         document.setObjectKey(objectKey);
@@ -79,6 +89,11 @@ public class DocumentService {
         document.setChunkCount(0);
         document.setUploaderId(uploaderId);
         documentMapper.insert(document);
+
+        insertVersion(document, originalName, objectKey, suffix, file.getSize(), uploaderId, true);
+
+        auditWriter.recordSuccess("KB", "CREATE", "DOCUMENT", String.valueOf(document.getId()),
+                "POST /api/v1/documents", "上传文档：" + originalName);
         return DocumentView.from(document);
     }
 
@@ -97,25 +112,92 @@ public class DocumentService {
         return DocumentView.from(requireDocument(id));
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public DocumentView update(Long id, DocumentUpdateRequest request) {
-        Document document = requireDocument(id);
+        Document document = requireWritableDocument(id);
         if (request.title() != null && !request.title().isBlank()) {
             document.setTitle(request.title().trim());
         }
         if (request.chapterId() != null) {
-            document.setChapterId(request.chapterId());
+            document.setChapterId(courseService.requireChapterInCourse(document.getCourseId(), request.chapterId()));
         }
         documentMapper.updateById(document);
+        auditWriter.recordSuccess("KB", "UPDATE", "DOCUMENT", String.valueOf(id),
+                "PUT /api/v1/documents/" + id, "更新文档归属与标题：" + document.getTitle());
         return DocumentView.from(document);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        Document document = requireDocument(id);
+        Document document = requireWritableDocument(id);
         // 移除文档时同步清理分片元数据；向量索引与图谱引用的重建钩子在检索 / 图谱阶段接入。
-        chunkMapper.delete(new LambdaQueryWrapper<com.pansophy.tutor.kb.entity.DocumentChunk>()
-                .eq(com.pansophy.tutor.kb.entity.DocumentChunk::getDocumentId, id));
-        storageService.delete(document.getObjectKey());
+        chunkMapper.delete(new LambdaQueryWrapper<DocumentChunk>()
+                .eq(DocumentChunk::getDocumentId, id));
+
+        Set<String> objectKeys = new LinkedHashSet<>();
+        List<DocumentVersion> versions = versionMapper.selectList(
+                new LambdaQueryWrapper<DocumentVersion>().eq(DocumentVersion::getDocumentId, id));
+        versions.forEach(version -> objectKeys.add(version.getObjectKey()));
+        objectKeys.add(document.getObjectKey());
+        objectKeys.forEach(storageService::delete);
+
         documentMapper.deleteById(id);
+        auditWriter.recordSuccess("KB", "DELETE", "DOCUMENT", String.valueOf(id),
+                "DELETE /api/v1/documents/" + id, "移除文档：" + document.getTitle());
+    }
+
+    /**
+     * 替换文档内容（KB-3）：递增版本号，旧版本置为历史，主表切换到新文件态；
+     * 旧分片元数据一并清理，文档回到待解析状态。历史版本对象保留以供回溯。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public DocumentView replaceContent(Long id, MultipartFile file, Long uploaderId) {
+        Document document = requireWritableDocument(id);
+        byte[] content = validateAndRead(file);
+
+        String originalName = originalFileName(file);
+        String suffix = suffixOf(originalName);
+        String objectKey = storageService.store(originalName, content);
+
+        Integer nextVersion = (document.getVersion() == null ? 0 : document.getVersion()) + 1;
+
+        // 旧版本全部置为历史，再写入新的激活版本。
+        DocumentVersion inactive = new DocumentVersion();
+        inactive.setIsActive(0);
+        versionMapper.update(inactive, new LambdaQueryWrapper<DocumentVersion>()
+                .eq(DocumentVersion::getDocumentId, id));
+
+        document.setVersion(nextVersion);
+        insertVersion(document, originalName, objectKey, suffix, file.getSize(), uploaderId, true);
+
+        document.setFileName(originalName);
+        document.setObjectKey(objectKey);
+        document.setFileType(suffix.toUpperCase(Locale.ROOT));
+        document.setFileSize(file.getSize());
+        document.setStatus("PENDING");
+        document.setChunkCount(0);
+        document.setUploaderId(uploaderId);
+        documentMapper.updateById(document);
+
+        chunkMapper.delete(new LambdaQueryWrapper<DocumentChunk>()
+                .eq(DocumentChunk::getDocumentId, id));
+
+        auditWriter.recordSuccess("KB", "UPDATE", "DOCUMENT", String.valueOf(id),
+                "POST /api/v1/documents/" + id + "/versions",
+                "替换文档内容，升级至版本 " + nextVersion + "：" + originalName);
+        return DocumentView.from(document);
+    }
+
+    /** 文档版本历史（版本号降序）。 */
+    public List<DocumentVersionView> versionHistory(Long id) {
+        requireDocument(id);
+        List<DocumentVersion> versions = versionMapper.selectList(
+                new LambdaQueryWrapper<DocumentVersion>()
+                        .eq(DocumentVersion::getDocumentId, id)
+                        .orderByDesc(DocumentVersion::getVersion));
+        List<DocumentVersionView> views = new ArrayList<>(versions.size());
+        versions.forEach(version -> views.add(DocumentVersionView.from(version)));
+        return views;
     }
 
     /** 解析完成回调（预留）：由后续引擎 ingest 链路在分块完成后回填分片数量与状态。 */
@@ -126,12 +208,58 @@ public class DocumentService {
         documentMapper.updateById(document);
     }
 
+    // ── 内部辅助 ──────────────────────────────────────────────────────────────
+
     private Document requireDocument(Long id) {
         Document document = documentMapper.selectById(id);
         if (document == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "文档不存在");
         }
         return document;
+    }
+
+    /** 取文档并校验当前用户对其所属课程具备维护权限（对象级归属）。 */
+    private Document requireWritableDocument(Long id) {
+        Document document = requireDocument(id);
+        courseService.requireWritableCourse(document.getCourseId());
+        return document;
+    }
+
+    private void insertVersion(Document document, String fileName, String objectKey, String suffix,
+                               Long fileSize, Long uploaderId, boolean active) {
+        DocumentVersion version = new DocumentVersion();
+        version.setDocumentId(document.getId());
+        version.setVersion(document.getVersion());
+        version.setFileName(fileName);
+        version.setObjectKey(objectKey);
+        version.setFileType(suffix.toUpperCase(Locale.ROOT));
+        version.setFileSize(fileSize);
+        version.setUploaderId(uploaderId);
+        version.setIsActive(active ? 1 : 0);
+        versionMapper.insert(version);
+    }
+
+    private byte[] validateAndRead(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "上传文件为空");
+        }
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件超过 20MB 上限");
+        }
+        String originalName = originalFileName(file);
+        String suffix = suffixOf(originalName);
+        if (!ALLOWED_SUFFIXES.contains(suffix)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "仅支持 PDF、DOCX、TXT 格式");
+        }
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "读取上传文件失败");
+        }
+    }
+
+    private static String originalFileName(MultipartFile file) {
+        return file.getOriginalFilename() == null ? "未命名" : file.getOriginalFilename();
     }
 
     private String suffixOf(String fileName) {

@@ -3,6 +3,7 @@ package com.pansophy.tutor.kb.controller;
 import com.pansophy.tutor.common.ApiResponse;
 import com.pansophy.tutor.common.web.PageResult;
 import com.pansophy.tutor.kb.dto.DocumentUpdateRequest;
+import com.pansophy.tutor.kb.dto.DocumentVersionView;
 import com.pansophy.tutor.kb.dto.DocumentView;
 import com.pansophy.tutor.kb.service.DocumentService;
 import com.pansophy.tutor.security.SecurityUtils;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 /** 知识库文档接口：教师 / 管理员维护，学生只读。 */
 @RestController
@@ -62,5 +65,17 @@ public class DocumentController {
     public ApiResponse<Void> delete(@PathVariable Long id) {
         documentService.delete(id);
         return ApiResponse.ok(null);
+    }
+
+    @PostMapping("/{id}/versions")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<DocumentView> replace(@PathVariable Long id,
+                                            @RequestParam("file") MultipartFile file) {
+        return ApiResponse.ok(documentService.replaceContent(id, file, SecurityUtils.currentUserId()));
+    }
+
+    @GetMapping("/{id}/versions")
+    public ApiResponse<List<DocumentVersionView>> versions(@PathVariable Long id) {
+        return ApiResponse.ok(documentService.versionHistory(id));
     }
 }

@@ -119,7 +119,8 @@ class KgServiceTest {
 
     @Test
     void deleteRelationPassesSourceAndTargetAsQuery() {
-        when(engineClient.delete(anyString())).thenReturn(envelope(mapper.createObjectNode()));
+        when(engineClient.delete(anyString()))
+                .thenReturn(envelope(mapper.createObjectNode().put("removed", true)));
 
         service.deleteRelation(1L, "传输层", "UDP协议");
 
@@ -132,5 +133,17 @@ class KgServiceTest {
         verify(auditWriter).recordSuccess(org.mockito.ArgumentMatchers.eq("KG"),
                 org.mockito.ArgumentMatchers.eq("DELETE"), org.mockito.ArgumentMatchers.eq("RELATION"),
                 anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void deleteRelationMissingTargetThrowsNotFound() {
+        when(engineClient.delete(anyString()))
+                .thenReturn(envelope(mapper.createObjectNode().put("removed", false)));
+
+        com.pansophy.tutor.common.exception.BusinessException ex =
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        com.pansophy.tutor.common.exception.BusinessException.class,
+                        () -> service.deleteRelation(1L, "传输层", "UDP协议"));
+        assertEquals(com.pansophy.tutor.common.exception.ErrorCode.NOT_FOUND, ex.getCode());
     }
 }

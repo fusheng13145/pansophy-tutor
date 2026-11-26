@@ -81,4 +81,19 @@ public class CourseService {
         }
         return course;
     }
+
+    /**
+     * 校验章节归属：章节非空时必须属于指定课程，防止跨课程挂载；章节为空直接放行。
+     * 通过后返回章节 ID。
+     */
+    public Long requireChapterInCourse(Long courseId, Long chapterId) {
+        if (chapterId == null) {
+            return null;
+        }
+        Chapter chapter = chapterMapper.selectById(chapterId);
+        if (chapter == null || !chapter.getCourseId().equals(courseId)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "所选章节不属于该课程");
+        }
+        return chapterId;
+    }
 }

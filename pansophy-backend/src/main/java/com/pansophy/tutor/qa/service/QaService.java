@@ -9,6 +9,7 @@ import com.pansophy.tutor.course.service.CourseService;
 import com.pansophy.tutor.engine.EngineClient;
 import com.pansophy.tutor.engine.EngineEnvelope;
 import com.pansophy.tutor.engine.EngineException;
+import com.pansophy.tutor.engine.EngineRejectedException;
 import com.pansophy.tutor.engine.EngineUnavailableException;
 import com.pansophy.tutor.engine.SourceCitation;
 import com.pansophy.tutor.qa.dto.QaAskRequest;
@@ -111,7 +112,7 @@ public class QaService {
                     data.has("hits") ? data.get("hits") : null,
                     sources
             );
-        } catch (EngineUnavailableException | EngineException ex) {
+        } catch (EngineUnavailableException | EngineException | EngineRejectedException ex) {
             int durationMs = (int) (System.currentTimeMillis() - start);
             recordLog(effectiveCourseId, scene, 0, null, null, durationMs, ex.getMessage(),
                     session.getSessionUid());

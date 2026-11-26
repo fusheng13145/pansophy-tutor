@@ -26,6 +26,26 @@ class MergeSuggestion(BaseModel):
     reason: str
 
 
+class KgValidationError(ValueError):
+    """人工维护入口的领域校验失败：端点缺失、自环、重复关系或空标识等。
+
+    与存储不可用异常区分：这是可预期的请求侧错误，路由层据此返回 400，
+    不按引擎降级处理。
+    """
+
+
+def _clean(name: str | None) -> str:
+    """去除首尾与内部压缩空白；用于节点 / 关系端点标识的比较与落库归一。"""
+    return re.sub(r"\s+", " ", (name or "").strip())
+
+
+def _require_non_empty(value: str | None, field: str) -> str:
+    cleaned = _clean(value)
+    if not cleaned:
+        raise KgValidationError(f"{field}不能为空")
+    return cleaned
+
+
 def _name_key(name: str | None) -> str:
     """名称归一化比较键：去首尾空白、转小写、压缩内部空白（中文无大小写差异）。"""
     return re.sub(r"\s+", "", (name or "").strip().lower())
@@ -152,12 +172,36 @@ class ReviewService:
     # ── 人工补录（CR-2 / CR-6）─────────────────────────────────────────────
 
     def add_node(self, node: KnowledgeNode) -> KnowledgeNode:
-        """手动录入知识点并入库。"""
+        """手动录入知识点并入库；名称归一去空白后落库。"""
+        node.name = _require_non_empty(node.name, "知识点名称")
         self._repo.upsert_node(node)
         return node
 
     def add_relation(self, course_ref: str, rel: KnowledgeRelation) -> KnowledgeRelation:
-        """手动建立知识点间关系并入库。"""
+        """手动建立知识点间关系并入库。
+
+        人工入口强校验：两端必须是本课程已存在的节点，禁止自环与同端同类型重复；
+        抽取编排（``upsert_graph``）仍允许为缺失端点补建候选占位节点。
+        """
+        source = _require_non_empty(rel.source, "起点知识点")
+        target = _require_non_empty(rel.target, "终点知识点")
+        if source == target:
+            raise KgValidationError("关系不能连接节点自身")
+
+        existing = {_clean(node.name) for node in self._repo.list_nodes(course_ref)}
+        if source not in existing:
+            raise KgValidationError(f"起点知识点不存在：{source}")
+        if target not in existing:
+            raise KgValidationError(f"终点知识点不存在：{target}")
+
+        for relation in self._repo.list_relations(course_ref):
+            if (_clean(relation.source) == source
+                    and _clean(relation.target) == target
+                    and relation.type == rel.type):
+                raise KgValidationError("该关联关系已存在")
+
+        rel.source = source
+        rel.target = target
         self._repo.upsert_relation(rel, course_ref)
         return rel
 

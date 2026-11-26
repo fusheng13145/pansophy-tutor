@@ -4,8 +4,8 @@ from __future__ import annotations
 import pytest
 
 from app.kg.repository import GraphStoreUnavailableError, Neo4jGraphRepository, WriteSummary
-from app.kg.review import ReviewService, find_merge_suggestions
-from app.kg.schema import EntityType, KnowledgeNode, NodeStatus, RelationType
+from app.kg.review import KgValidationError, ReviewService, find_merge_suggestions
+from app.kg.schema import EntityType, KnowledgeNode, KnowledgeRelation, NodeStatus, RelationType
 
 
 # ── 纯函数：自动重复检测 ──────────────────────────────────────────────────
@@ -46,19 +46,28 @@ def test_single_node_has_no_suggestion():
 # ── 服务编排：内存仓储 ────────────────────────────────────────────────────
 
 class _FakeRepository:
-    def __init__(self, nodes: list[KnowledgeNode] | None = None) -> None:
+    def __init__(self, nodes: list[KnowledgeNode] | None = None,
+                 relations: list[KnowledgeRelation] | None = None) -> None:
         self._nodes = nodes or []
+        self._relations = relations or []
         self.calls: list[tuple[str, dict]] = []
         self.merge_result = WriteSummary(nodes_upserted=1, relations_upserted=1)
 
     def upsert_graph(self, graph):
         return WriteSummary(nodes_upserted=0, relations_upserted=0)
 
+    def upsert_node(self, node):
+        self.calls.append(("upsert_node", {"name": node.name}))
+
+    def upsert_relation(self, rel, course_ref):
+        self.calls.append(("upsert_relation", {"source": rel.source, "target": rel.target,
+                                               "type": rel.type}))
+
     def list_nodes(self, course_ref, *, status=None):
         return self._nodes
 
     def list_relations(self, course_ref):
-        return []
+        return self._relations
 
     def set_node_status(self, course_ref, name, status, *, updated_by=None):
         self.calls.append(("set_status", {"course": course_ref, "name": name,
@@ -156,6 +165,57 @@ def test_suggest_merges_reads_nodes():
 
     assert len(suggestions) == 1
     assert suggestions[0].members == ["TCP 协议", "tcp协议"]
+
+
+# ── 人工补录校验（CR-2 / CR-6）───────────────────────────────────────────────
+
+def _relation(source: str, target: str, rel_type: RelationType = RelationType.CONTAINS) -> KnowledgeRelation:
+    return KnowledgeRelation(source=source, target=target, type=rel_type)
+
+
+def test_add_relation_links_existing_endpoints():
+    repo = _FakeRepository([_node("传输层"), _node("TCP协议")])
+    ReviewService(repo).add_relation("CS101", _relation("传输层", "TCP协议"))
+
+    assert repo.calls == [("upsert_relation", {"source": "传输层", "target": "TCP协议",
+                                               "type": RelationType.CONTAINS})]
+
+
+def test_add_relation_rejects_self_loop():
+    repo = _FakeRepository([_node("TCP协议")])
+
+    with pytest.raises(KgValidationError, match="不能连接节点自身"):
+        ReviewService(repo).add_relation("CS101", _relation("TCP协议", "TCP协议"))
+
+    assert repo.calls == []
+
+
+def test_add_relation_rejects_missing_endpoint():
+    repo = _FakeRepository([_node("传输层")])
+
+    with pytest.raises(KgValidationError, match="终点知识点不存在"):
+        ReviewService(repo).add_relation("CS101", _relation("传输层", "TCP协议"))
+
+    assert repo.calls == []
+
+
+def test_add_relation_rejects_duplicate():
+    existing = _relation("传输层", "TCP协议", RelationType.CONTAINS)
+    repo = _FakeRepository([_node("传输层"), _node("TCP协议")], [existing])
+
+    with pytest.raises(KgValidationError, match="已存在"):
+        ReviewService(repo).add_relation("CS101", _relation("传输层", "TCP协议"))
+
+    assert repo.calls == []
+
+
+def test_add_node_rejects_blank_name():
+    repo = _FakeRepository()
+
+    with pytest.raises(KgValidationError, match="知识点名称不能为空"):
+        ReviewService(repo).add_node(_node("   "))
+
+    assert repo.calls == []
 
 
 # ── 仓储层：Cypher 参数与命中判定 ──────────────────────────────────────────

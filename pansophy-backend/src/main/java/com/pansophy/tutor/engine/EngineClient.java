@@ -101,7 +101,7 @@ public class EngineClient {
         } catch (HttpServerErrorException e) {
             throw new EngineUnavailableException("AI 引擎返回上游错误：" + e.getStatusCode().value(), e);
         } catch (HttpClientErrorException e) {
-            throw new EngineException("AI 引擎拒绝请求：" + e.getStatusCode().value(), e);
+            throw new EngineRejectedException("AI 引擎拒绝请求：" + e.getStatusCode().value(), e);
         } catch (RestClientException e) {
             throw new EngineException("AI 引擎响应异常：" + e.getMessage(), e);
         }

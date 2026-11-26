@@ -5,6 +5,8 @@ import com.pansophy.tutor.admin.service.OperationLogWriter;
 import com.pansophy.tutor.course.entity.Course;
 import com.pansophy.tutor.course.service.CourseService;
 import com.pansophy.tutor.engine.EngineClient;
+import com.pansophy.tutor.common.exception.BusinessException;
+import com.pansophy.tutor.common.exception.ErrorCode;
 import com.pansophy.tutor.kg.dto.KgMergeRequest;
 import com.pansophy.tutor.kg.dto.KgNodeCreateRequest;
 import com.pansophy.tutor.kg.dto.KgNodeUpdateRequest;
@@ -18,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 课程图谱维护编排（CR-1 ~ CR-7）：先做课程对象归属校验，再经 {@link EngineClient}
@@ -30,6 +33,14 @@ import java.util.Optional;
 public class KgService {
 
     private static final String BASE = "/api/v1/kg";
+
+    /** 节点受控类型（与引擎 EntityType 词表对齐）。 */
+    private static final Set<String> NODE_TYPES =
+            Set.of("COURSE", "CHAPTER", "CONCEPT", "SUB_CONCEPT");
+
+    /** 关系受控类型（与引擎 RelationType 词表对齐）。 */
+    private static final Set<String> RELATION_TYPES =
+            Set.of("CONTAINS", "PRECEDES", "SIBLING", "RELATED");
 
     private final CourseService courseService;
     private final EngineClient engineClient;
@@ -74,6 +85,7 @@ public class KgService {
 
     public JsonNode createNode(Long courseId, KgNodeCreateRequest request) {
         Course course = requireWritable(courseId);
+        requireType(NODE_TYPES, request.type(), "知识点类型");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", request.name());
         body.put("definition", request.definition());
@@ -141,6 +153,7 @@ public class KgService {
 
     public JsonNode createRelation(Long courseId, KgRelationRequest request) {
         Course course = requireWritable(courseId);
+        requireType(RELATION_TYPES, request.type(), "关系类型");
         Map<String, Object> body = relationBody(request);
         String path = queryPath(BASE + "/relations", course.getCode());
         JsonNode data = engineClient.post(path, body).data();
@@ -151,9 +164,11 @@ public class KgService {
 
     public JsonNode updateRelation(Long courseId, KgRelationRequest request) {
         Course course = requireWritable(courseId);
+        requireType(RELATION_TYPES, request.type(), "关系类型");
         Map<String, Object> body = relationBody(request);
         String path = queryPath(BASE + "/relations", course.getCode());
         JsonNode data = engineClient.put(path, body).data();
+        requireRelationHit(data, "updated", relationKey(request.source(), request.target()));
         auditWriter.recordSuccess("KG", "UPDATE", "RELATION", relationKey(request.source(), request.target()),
                 "PUT " + path, "调整关系：" + relationKey(request.source(), request.target()));
         return data;
@@ -167,6 +182,7 @@ public class KgService {
                 .queryParam("target", target)
                 .build().toUriString();
         JsonNode data = engineClient.delete(path).data();
+        requireRelationHit(data, "removed", relationKey(source, target));
         auditWriter.recordSuccess("KG", "DELETE", "RELATION", relationKey(source, target),
                 "DELETE " + path, "移除关系：" + relationKey(source, target));
         return data;
@@ -186,6 +202,21 @@ public class KgService {
 
     private Course requireWritable(Long courseId) {
         return courseService.requireWritableCourse(courseId);
+    }
+
+    private static void requireType(Set<String> allowed, String value, String label) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        if (!allowed.contains(value)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, label + "不在受控词表内：" + value);
+        }
+    }
+
+    private static void requireRelationHit(JsonNode data, String field, String relationKey) {
+        if (data == null || !data.path(field).asBoolean(false)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "关联关系不存在：" + relationKey);
+        }
     }
 
     private static String queryPath(String path, String courseRef) {

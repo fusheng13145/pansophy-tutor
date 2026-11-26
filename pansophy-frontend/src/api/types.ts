@@ -153,6 +153,19 @@ export interface DocumentView {
   updatedAt: string | null
 }
 
+/** 文档版本历史条目（不回显对象存储内部键）。 */
+export interface DocumentVersionView {
+  id: number
+  documentId: number
+  version: number
+  fileName: string
+  fileType: string | null
+  fileSize: number | null
+  uploaderId: number | null
+  active: boolean
+  createdAt: string | null
+}
+
 /** 在线会话视图（管理员查看与强制下线，不暴露令牌摘要）。 */
 export interface SessionView {
   id: number

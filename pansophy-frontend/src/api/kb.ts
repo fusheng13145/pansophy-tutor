@@ -1,5 +1,5 @@
 import request from './request'
-import type { ApiResponse, DocumentView, PageResult } from './types'
+import type { ApiResponse, DocumentVersionView, DocumentView, PageResult } from './types'
 
 export interface DocumentQuery {
   courseId?: number
@@ -33,4 +33,16 @@ export function updateDocument(id: number, payload: { title?: string; chapterId?
 
 export function deleteDocument(id: number) {
   return request.delete<unknown, ApiResponse<null>>(`/documents/${id}`)
+}
+
+/** 替换文档内容并递增版本（KB-3）。 */
+export function replaceDocument(id: number, file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return request.post<unknown, ApiResponse<DocumentView>>(`/documents/${id}/versions`, form)
+}
+
+/** 查询文档版本历史（KB-4）。 */
+export function fetchDocumentVersions(id: number) {
+  return request.get<unknown, ApiResponse<DocumentVersionView[]>>(`/documents/${id}/versions`)
 }

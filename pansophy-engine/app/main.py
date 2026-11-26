@@ -4,12 +4,20 @@ from fastapi.responses import JSONResponse
 
 from app.common.contract import EngineResponse
 from app.config import settings
+from app.kg.review import KgValidationError
 from app.kg.routes import router as kg_router
 from app.rag.routes import router as qa_router
 
 app = FastAPI(title='pansophy-engine', version='0.1.0')
 app.include_router(kg_router, prefix='/api/v1/kg')
 app.include_router(qa_router, prefix='/api/v1/rag')
+
+
+@app.exception_handler(KgValidationError)
+async def validation_handler(request: Request, exc: KgValidationError):
+    """图谱人工维护的领域校验失败按 400 返回，区别于引擎不可用降级。"""
+    body = EngineResponse(code=400, message=str(exc), mode='FULL')
+    return JSONResponse(status_code=400, content=body.model_dump())
 
 
 @app.exception_handler(Exception)

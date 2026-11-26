@@ -100,11 +100,13 @@ class EngineClientTest {
     }
 
     @Test
-    void clientErrorThrowsEngineException() {
+    void clientErrorThrowsEngineRejected() {
         server.expect(requestTo("http://engine:8001/api/v1/rag/ping"))
                 .andRespond(withStatus(HttpStatus.BAD_REQUEST));
 
-        assertThrows(EngineException.class, () -> engineClient.get("/api/v1/rag/ping"));
+        EngineRejectedException ex = assertThrows(EngineRejectedException.class,
+                () -> engineClient.get("/api/v1/rag/ping"));
+        assertEquals(400, ex.getCode());
         server.verify();
     }
 
