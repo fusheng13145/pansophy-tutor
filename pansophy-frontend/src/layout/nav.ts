@@ -21,7 +21,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: '学习',
     items: [
-      { label: '智能问答', path: '/chat', roles: ['STUDENT'] },
+      { label: '智能问答', path: '/chat', roles: ['ADMIN', 'TEACHER', 'STUDENT'] },
       { label: '图谱浏览', path: '/graph', roles: ['STUDENT'] },
       { label: '学习路径', path: '/path', roles: ['STUDENT'] },
     ],

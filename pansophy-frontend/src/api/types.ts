@@ -195,3 +195,64 @@ export interface UpdateUserPayload {
   role?: string
   status?: string
 }
+
+/** 问答溯源条目：文档 / 章节 / 文本块 / 原文证据（QA-6）。 */
+export interface SourceCitation {
+  doc: string | null
+  section: string | null
+  chunk: string | null
+  evidence: string | null
+}
+
+/** 问答请求（QA-1 / QA-5 / QA-7）。courseId 为空表示通识问答。 */
+export interface QaAskRequest {
+  question: string
+  courseId?: number | null
+  chapterId?: number | null
+  sessionId?: string | null
+}
+
+/** 问答链路状态：FULL 完整 / DEGRADED 降级 / UNAVAILABLE 不可用。 */
+export type QaMode = 'FULL' | 'DEGRADED' | 'UNAVAILABLE' | string
+
+/** 问答响应（QA-5 / QA-6 / QA-7）。 */
+export interface QaAskResponse {
+  sessionId: string
+  answer: string
+  mode: QaMode
+  provider: string | null
+  model: string | null
+  usedLlm: boolean
+  graphDegraded: boolean
+  /** 可选召回片段，结构以引擎契约为准，前端不做强类型约束。 */
+  hits: unknown
+  sources: SourceCitation[]
+}
+
+/** 问答历史消息视图（QA-7）。溯源仅 assistant 消息携带。 */
+export interface QaMessageView {
+  role: 'user' | 'assistant' | string
+  content: string
+  sources: SourceCitation[] | null
+  createdAt: string | null
+}
+
+/** 问答会话列表项（QA-7）。courseId 为 null 表示通识会话。 */
+export interface QaSessionView {
+  sessionId: string
+  title: string
+  courseId: number | null
+  messageCount: number
+  lastMessage: string | null
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+/** 问答会话详情（QA-7），供前端恢复历史对话。 */
+export interface QaSessionDetail {
+  sessionId: string
+  title: string
+  courseId: number | null
+  updatedAt: string | null
+  messages: QaMessageView[]
+}

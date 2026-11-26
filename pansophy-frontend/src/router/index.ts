@@ -28,7 +28,7 @@ const routes: RouteRecordRaw[] = [
         path: 'chat',
         name: 'chat',
         component: () => import('@/views/chat/Chat.vue'),
-        meta: { title: '智能问答', roles: ['STUDENT'] },
+        meta: { title: '智能问答', roles: ['ADMIN', 'TEACHER', 'STUDENT'] },
       },
       {
         path: 'graph',
