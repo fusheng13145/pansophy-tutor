@@ -40,8 +40,13 @@ pansophy-tutor/
 
 ## 本地启动
 
-1. 复制环境变量模板并填写：`cp .env.example .env`
-2. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`
+环境变量按进程边界分两份（均不入库）：
+
+- 根目录 `.env`：后端 Spring Boot 与 docker-compose 中间件变量，模板见根 `.env.example`；
+- `pansophy-engine/.env`：Python 引擎自身变量（模型 / 嵌入 / Neo4j / 抽取检索），模板见 `pansophy-engine/.env.example`。
+
+1. 分别复制两份模板并填写：根 `.env.example` → `.env`，`pansophy-engine/.env.example` → `pansophy-engine/.env`
+2. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`（Docker 暂不使用时可本机直装 MySQL / Redis / MinIO）
 3. 后端：见 `pansophy-backend/`，`mvn spring-boot:run`
 4. 引擎：见 `pansophy-engine/`，`uvicorn app.main:app --reload --port 8001`
 5. 前端：见 `pansophy-frontend/`，`npm run dev`
