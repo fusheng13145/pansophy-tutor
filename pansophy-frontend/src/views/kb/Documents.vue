@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { deleteDocument, fetchDocuments, uploadDocument } from '@/api/kb'
-import type { DocumentView } from '@/api/types'
+import { fetchCourses, fetchChapters } from '@/api/course'
+import type { ChapterView, CourseView, DocumentView } from '@/api/types'
 
 const userStore = useUserStore()
 const canManage = computed(() => ['ADMIN', 'TEACHER'].includes(userStore.role))
@@ -14,7 +15,9 @@ const keyword = ref('')
 const uploading = ref(false)
 
 const fileInput = ref<HTMLInputElement | null>(null)
-const courseId = ref(1)
+const courses = ref<CourseView[]>([])
+const chapters = ref<ChapterView[]>([])
+const courseId = ref<number | null>(null)
 const chapterId = ref<number | null>(null)
 
 function formatSize(bytes: number | null): string {
@@ -35,6 +38,35 @@ async function load() {
   }
 }
 
+async function loadChapters(courseIdValue: number) {
+  try {
+    const resp = await fetchChapters(courseIdValue)
+    chapters.value = resp.data
+  } catch {
+    chapters.value = []
+  }
+  chapterId.value = null
+}
+
+async function loadCourses() {
+  try {
+    const resp = await fetchCourses()
+    courses.value = resp.data
+    if (courses.value.length > 0) {
+      courseId.value = courses.value[0].id
+      await loadChapters(courseId.value)
+    }
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '加载课程失败'
+  }
+}
+
+async function onCourseChange() {
+  if (courseId.value != null) {
+    await loadChapters(courseId.value)
+  }
+}
+
 function pickFile() {
   fileInput.value?.click()
 }
@@ -43,6 +75,11 @@ async function onFilePicked(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
+  if (courseId.value == null) {
+    error.value = '请先选择课程'
+    input.value = ''
+    return
+  }
   uploading.value = true
   error.value = ''
   try {
@@ -66,7 +103,10 @@ async function onDelete(doc: DocumentView) {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadCourses()
+})
 </script>
 
 <template>
@@ -76,14 +116,23 @@ onMounted(load)
     <h2 class="panel-title">上传文档</h2>
         <div class="upload-row">
           <label class="field field-inline">
-            <span class="field-label">课程 ID</span>
-            <input v-model.number="courseId" type="number" min="1" />
+            <span class="field-label">课程</span>
+            <select v-model.number="courseId" class="select" @change="onCourseChange">
+              <option v-for="course in courses" :key="course.id" :value="course.id">
+                {{ course.name }}（{{ course.code }}）
+              </option>
+            </select>
           </label>
           <label class="field field-inline">
-            <span class="field-label">章节 ID（可选）</span>
-            <input v-model.number="chapterId" type="number" min="1" />
+            <span class="field-label">章节（可选）</span>
+            <select v-model.number="chapterId" class="select">
+              <option :value="null">不归属章节</option>
+              <option v-for="chapter in chapters" :key="chapter.id" :value="chapter.id">
+                {{ chapter.title }}
+              </option>
+            </select>
           </label>
-          <button class="btn btn-primary" type="button" :disabled="uploading" @click="pickFile">
+          <button class="btn btn-primary" type="button" :disabled="uploading || courseId == null" @click="pickFile">
             {{ uploading ? '上传中…' : '选择并上传' }}
           </button>
           <input ref="fileInput" type="file" accept=".pdf,.docx,.txt" class="hidden-input" @change="onFilePicked" />
@@ -135,11 +184,23 @@ onMounted(load)
 }
 
 .field-inline {
-  min-width: 140px;
+  min-width: 180px;
 }
 
+.field-inline select,
 .field-inline input {
   width: 100%;
+}
+
+.select {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-family: var(--font-sans);
+  background: var(--color-panel);
+  color: var(--text-primary);
 }
 
 .hidden-input {

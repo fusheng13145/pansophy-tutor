@@ -116,6 +116,26 @@ export interface HealthView {
   dependencies: HealthDependency[]
 }
 
+/** 课程视图。 */
+export interface CourseView {
+  id: number
+  name: string
+  code: string
+  description: string | null
+  ownerId: number | null
+  status: string
+  createdAt: string | null
+}
+
+/** 章节视图。 */
+export interface ChapterView {
+  id: number
+  courseId: number
+  parentId: number | null
+  title: string
+  orderIndex: number
+}
+
 /** 知识库文档视图。 */
 export interface DocumentView {
   id: number
