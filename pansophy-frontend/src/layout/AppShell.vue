@@ -1,0 +1,61 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { logoutApi } from '@/api/auth'
+import { useUserStore } from '@/stores/user'
+import { navGroupsFor, ROLE_LABEL } from './nav'
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const groups = computed(() => navGroupsFor(userStore.role))
+
+const roleLabel = computed(() => ROLE_LABEL[userStore.role] ?? userStore.role)
+
+const pageTitle = computed(() => (route.meta.title as string) ?? '工作台')
+
+async function onLogout() {
+  try {
+    await logoutApi()
+  } catch {
+    // 登出接口异常不阻断本地退出
+  }
+  userStore.clear()
+  await router.push({ name: 'login' })
+}
+</script>
+
+<template>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">泛知助教</div>
+      <nav v-for="group in groups" :key="group.label" class="nav-group">
+        <div class="nav-group-label">{{ group.label }}</div>
+        <router-link
+          v-for="item in group.items"
+          :key="item.path"
+          class="nav-link"
+          :class="{ active: route.path === item.path }"
+          :to="item.path"
+        >
+          {{ item.label }}
+        </router-link>
+      </nav>
+    </aside>
+
+    <div class="shell-main">
+      <header class="topbar">
+        <span class="topbar-title">{{ pageTitle }}</span>
+        <div class="topbar-user">
+          <span class="user-meta">{{ userStore.user?.nickname || userStore.user?.username }}</span>
+          <span class="role-tag">{{ roleLabel }}</span>
+          <button class="btn btn-ghost" type="button" @click="onLogout">退出登录</button>
+        </div>
+      </header>
+      <main class="page-body">
+        <router-view />
+      </main>
+    </div>
+  </div>
+</template>

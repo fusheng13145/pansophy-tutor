@@ -70,19 +70,10 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="page">
-    <header class="topbar">
-      <span class="brand">泛知助教 · 知识库文档</span>
-      <div class="topbar-user">
-        <router-link class="btn btn-ghost" to="/">返回首页</router-link>
-      </div>
-    </header>
+  <p v-if="error" class="form-error">{{ error }}</p>
 
-    <main class="page-body">
-      <p v-if="error" class="form-error">{{ error }}</p>
-
-      <section v-if="canManage" class="panel">
-        <h2 class="panel-title">上传文档</h2>
+  <section v-if="canManage" class="panel">
+    <h2 class="panel-title">上传文档</h2>
         <div class="upload-row">
           <label class="field field-inline">
             <span class="field-label">课程 ID</span>
@@ -133,8 +124,6 @@ onMounted(load)
           </tbody>
         </table>
       </section>
-    </main>
-  </div>
 </template>
 
 <style scoped>

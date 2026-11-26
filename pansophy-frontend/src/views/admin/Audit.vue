@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import {
   fetchAiUsage,
   fetchConfigs,
@@ -16,8 +15,6 @@ import type {
   OperationLogView,
   PageResult,
 } from '@/api/types'
-
-const router = useRouter()
 const error = ref('')
 
 const tabs = [
@@ -91,25 +88,12 @@ onMounted(() => {
     error.value = e instanceof Error ? e.message : '加载失败'
   })
 })
-
-function goHome() {
-  router.push({ name: 'home' })
-}
 </script>
 
 <template>
-  <div class="page">
-    <header class="topbar">
-      <span class="brand">泛知助教 · 管理审计</span>
-      <div class="topbar-user">
-        <button class="btn btn-ghost" type="button" @click="goHome">返回首页</button>
-      </div>
-    </header>
+  <p v-if="error" class="form-error">{{ error }}</p>
 
-    <main class="page-body">
-      <p v-if="error" class="form-error">{{ error }}</p>
-
-      <nav class="tab-bar">
+  <nav class="tab-bar">
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -270,8 +254,6 @@ function goHome() {
           </tbody>
         </table>
       </section>
-    </main>
-  </div>
 </template>
 
 <style scoped>
@@ -317,26 +299,5 @@ function goHome() {
 .dep-name {
   font-size: 15px;
   font-weight: 500;
-}
-
-.badge {
-  border-radius: 999px;
-  padding: 2px 10px;
-  font-size: 12px;
-}
-
-.badge-up {
-  color: var(--color-green);
-  background: rgba(39, 174, 96, 0.12);
-}
-
-.badge-down {
-  color: var(--color-red);
-  background: rgba(235, 87, 87, 0.12);
-}
-
-.badge-unknown {
-  color: var(--text-muted);
-  background: var(--color-panel-hover);
 }
 </style>

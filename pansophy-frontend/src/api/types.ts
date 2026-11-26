@@ -132,3 +132,33 @@ export interface DocumentView {
   createdAt: string | null
   updatedAt: string | null
 }
+
+/** 在线会话视图（管理员查看与强制下线，不暴露令牌摘要）。 */
+export interface SessionView {
+  id: number
+  userId: number | null
+  username: string | null
+  device: string | null
+  ipAddress: string | null
+  userAgent: string | null
+  status: string
+  expiresAt: string | null
+  lastActivityAt: string | null
+  createdAt: string | null
+}
+
+/** 管理员创建用户请求。 */
+export interface CreateUserPayload {
+  username: string
+  password: string
+  nickname?: string
+  role: string
+  avatarUrl?: string
+}
+
+/** 管理员编辑用户请求（部分更新，未传字段保持不变）。 */
+export interface UpdateUserPayload {
+  nickname?: string
+  role?: string
+  status?: string
+}
