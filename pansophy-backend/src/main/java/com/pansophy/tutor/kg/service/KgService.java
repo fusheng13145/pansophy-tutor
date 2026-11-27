@@ -1,6 +1,8 @@
 package com.pansophy.tutor.kg.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.pansophy.tutor.admin.service.OperationLogWriter;
 import com.pansophy.tutor.course.entity.Course;
 import com.pansophy.tutor.course.service.CourseService;
@@ -79,6 +81,27 @@ public class KgService {
                 .queryParam("course_ref", courseRef)
                 .build().toUriString();
         return engineClient.get(path).data();
+    }
+
+    /**
+     * 文档侧反向回溯（T6.13）：按来源文档名筛选该课程下图谱节点。
+     *
+     * <p>引擎节点的 `provenance.doc` 为上传时的原始文件名；这里复用节点列表接口在
+     * 后端过滤，避免引擎为单文档查询增加专用端点。</p>
+     */
+    public JsonNode nodesByDocument(Long courseId, String documentName) {
+        JsonNode data = listNodes(courseId, null);
+        ArrayNode hits = JsonNodeFactory.instance.arrayNode();
+        JsonNode nodes = data == null ? null : data.path("nodes");
+        if (nodes != null && nodes.isArray()) {
+            for (JsonNode node : nodes) {
+                if (documentName != null
+                        && documentName.equals(node.path("provenance").path("doc").asText(null))) {
+                    hits.add(node);
+                }
+            }
+        }
+        return hits;
     }
 
     // ── 知识点写操作（CR-2 / CR-3 / CR-4）─────────────────────────────────────

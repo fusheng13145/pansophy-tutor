@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { fetchKgNodes, fetchKgRelations } from '@/api/kg'
 import { fetchCourses } from '@/api/course'
 import type { CourseView, KgNodeView, KgRelationView } from '@/api/types'
@@ -10,6 +11,7 @@ import {
   RELATION_TEXT,
 } from '@/kg/labels'
 import { groupPeers } from '@/kg/peers'
+import { buildHierarchy, collapseDenseGraph } from '@/kg/layout'
 
 const NODE_COLOR: Record<string, string> = {
   COURSE: '#5e6ad2',
@@ -21,12 +23,15 @@ const NODE_COLOR: Record<string, string> = {
 const courses = ref<CourseView[]>([])
 const courseId = ref<number | null>(null)
 const chapterFilter = ref('')
+const route = useRoute()
 
 const nodes = ref<KgNodeView[]>([])
 const relations = ref<KgRelationView[]>([])
 const loading = ref(false)
 const error = ref('')
 const selectedName = ref<string | null>(null)
+const viewMode = ref<'force' | 'tree'>('force')
+const collapseEnabled = ref(true)
 
 const chartRef = ref<HTMLDivElement | null>(null)
 
@@ -51,18 +56,29 @@ const chapterOptions = computed(() => {
 })
 
 const visibleNodes = computed(() => {
-  if (!chapterFilter.value) return nodes.value
-  return nodes.value.filter((node) => node.chapter === chapterFilter.value)
+  const base = structuredGraph.value.nodes
+  if (!chapterFilter.value) return base
+  return base.filter((node) => node.chapter === chapterFilter.value)
 })
 
 const visibleNodeNames = computed(() => new Set(visibleNodes.value.map((n) => n.name)))
 
 const visibleRelations = computed(() =>
-  relations.value.filter(
+  structuredGraph.value.relations.filter(
     (rel) =>
       visibleNodeNames.value.has(rel.source) && visibleNodeNames.value.has(rel.target),
   ),
 )
+
+/** 大图折叠：保留课程 / 章节骨架，选中节点时展开直接邻域（T6.14）。 */
+const structuredGraph = computed(() =>
+  collapseDenseGraph(nodes.value, relations.value, {
+    enabled: viewMode.value === 'force' && collapseEnabled.value,
+    focus: selectedName.value,
+  }),
+)
+
+const hierarchyData = computed(() => buildHierarchy(visibleNodes.value, visibleRelations.value))
 
 const degreeOf = computed(() => {
   const degree = new Map<string, number>()
@@ -82,8 +98,15 @@ const selectedNode = computed(() =>
 /** 选中节点的直接关联按学习语义分组（VZ-3 / VZ-4）。 */
 const peerGroups = computed(() => groupPeers(nodes.value, relations.value, selectedName.value))
 
+/** 来源文档标题：去掉扩展名后可直接用于文档库关键词筛选（T6.13 图谱→文档）。 */
+const sourceDocTitle = computed(() => {
+  const doc = selectedNode.value?.provenance?.doc
+  return doc ? doc.replace(/\.(pdf|docx|txt)$/i, '') : ''
+})
+
 const totalNodes = computed(() => nodes.value.length)
 const totalRelations = computed(() => relations.value.length)
+const hiddenCount = computed(() => structuredGraph.value.hiddenCount)
 
 /* -------------------------------- 数据加载 -------------------------------- */
 
@@ -91,6 +114,11 @@ async function loadCourses() {
   try {
     const resp = await fetchCourses()
     courses.value = resp.data
+    const queryCourseId = Number(route.query.courseId)
+    if (courseId.value == null && Number.isFinite(queryCourseId)
+        && courses.value.some((course) => course.id === queryCourseId)) {
+      courseId.value = queryCourseId
+    }
     if (courseId.value == null && courses.value.length > 0) {
       courseId.value = courses.value[0].id
     }
@@ -111,6 +139,10 @@ async function loadGraph() {
     ])
     nodes.value = nodeResp.data.nodes ?? []
     relations.value = relResp.data.relations ?? []
+    const topic = route.query.topic
+    if (typeof topic === 'string' && nodes.value.some((node) => node.name === topic)) {
+      selectedName.value = topic
+    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '图谱数据加载失败，请稍后重试'
     nodes.value = []
@@ -127,6 +159,8 @@ watch(courseId, () => {
 })
 
 watch(chapterFilter, () => void renderChart())
+watch(viewMode, () => void renderChart())
+watch(collapseEnabled, () => void renderChart())
 
 /* -------------------------------- 图谱渲染 -------------------------------- */
 
@@ -141,7 +175,41 @@ function lineStyle(type: string): 'solid' | 'dashed' | 'dotted' {
   return 'solid'
 }
 
+type TreeNodeLike = { name: string; type: string; children?: TreeNodeLike[] }
+
+function toEchartTree(node: TreeNodeLike): Record<string, unknown> {
+  return {
+    id: node.name,
+    name: node.name,
+    symbolSize: node.type === 'COURSE' ? 14 : node.type === 'CHAPTER' ? 10 : 7,
+    itemStyle: { color: NODE_COLOR[node.type] ?? '#8a8a94' },
+    children: node.children?.map(toEchartTree),
+  }
+}
+
 const chartOption = computed(() => {
+  if (viewMode.value === 'tree') {
+    return {
+      tooltip: { trigger: 'item' },
+      series: [
+        {
+          type: 'tree',
+          data: hierarchyData.value.map((node) => toEchartTree(node as unknown as TreeNodeLike)),
+          layout: 'orthogonal',
+          orient: 'LR',
+          roam: true,
+          initialTreeDepth: 3,
+          symbolSize: 8,
+          label: { position: 'left', fontSize: 10, distance: 6 },
+          leaves: { label: { position: 'right', fontSize: 10 } },
+          emphasis: { focus: 'descendant' },
+          expandAndCollapse: true,
+          animationDuration: 500,
+        },
+      ],
+    }
+  }
+
   const dense = visibleNodes.value.length > 40
   const data = visibleNodes.value.map((node) => {
     const degree = degreeOf.value.get(node.name) ?? 0
@@ -200,10 +268,10 @@ async function renderChart() {
   try {
     if (!echartsModule) {
       const echarts = await import('echarts/core')
-      const { GraphChart } = await import('echarts/charts')
+      const { GraphChart, TreeChart } = await import('echarts/charts')
       const { TooltipComponent, LegendComponent } = await import('echarts/components')
       const { CanvasRenderer } = await import('echarts/renderers')
-      echarts.use([GraphChart, TooltipComponent, LegendComponent, CanvasRenderer])
+      echarts.use([GraphChart, TreeChart, TooltipComponent, LegendComponent, CanvasRenderer])
       echartsModule = echarts as unknown as Record<string, unknown>
     }
     const init = (echartsModule.init as (el: HTMLElement) => ChartInstance).bind(echartsModule)
@@ -266,8 +334,22 @@ onBeforeUnmount(() => {
           </option>
         </select>
       </label>
+      <label class="scope-field">
+        <span class="field-label">视图</span>
+        <select v-model="viewMode" class="scope-select">
+          <option value="force">力导向全图</option>
+          <option value="tree">层次树</option>
+        </select>
+      </label>
+      <label v-if="viewMode === 'force' && totalNodes > 40" class="collapse-toggle">
+        <input v-model="collapseEnabled" type="checkbox" />
+        大图精简
+      </label>
       <div class="kg-stats">
-        <span class="stat-chip">{{ totalNodes }} 节点 · {{ totalRelations }} 关系</span>
+        <span class="stat-chip">
+          {{ totalNodes }} 节点 · {{ totalRelations }} 关系
+          <template v-if="hiddenCount"> · 已折叠 {{ hiddenCount }} 节点</template>
+        </span>
       </div>
       <button class="btn btn-ghost" type="button" :disabled="loading" @click="loadGraph">
         {{ loading ? '加载中…' : '重载图谱' }}
@@ -333,6 +415,19 @@ onBeforeUnmount(() => {
             <div class="alias-tags">
               <span v-for="alias in selectedNode.aliases" :key="alias" class="alias-tag">{{ alias }}</span>
             </div>
+          </div>
+
+          <div v-if="selectedNode.provenance?.doc" class="rel-group source-doc">
+            <h3>来源文档</h3>
+            <router-link
+              class="source-link"
+              :to="{ name: 'documents', query: { keyword: sourceDocTitle } }"
+            >
+              {{ selectedNode.provenance.doc }}
+            </router-link>
+            <p v-if="selectedNode.provenance.section" class="kg-hint">
+              来源片段：{{ selectedNode.provenance.section }}
+            </p>
           </div>
 
           <div class="detail-groups">
@@ -433,6 +528,15 @@ onBeforeUnmount(() => {
 
 .kg-stats {
   flex: 1;
+}
+
+.collapse-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  height: 36px;
 }
 
 .stat-chip {
@@ -588,6 +692,13 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-12);
+}
+
+.source-link {
+  display: inline-block;
+  font-size: 12.5px;
+  color: var(--color-indigo);
+  word-break: break-all;
 }
 
 .rel-group h3 {

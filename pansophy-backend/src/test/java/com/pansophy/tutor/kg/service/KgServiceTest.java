@@ -146,4 +146,24 @@ class KgServiceTest {
                         () -> service.deleteRelation(1L, "传输层", "UDP协议"));
         assertEquals(com.pansophy.tutor.common.exception.ErrorCode.NOT_FOUND, ex.getCode());
     }
+
+    @Test
+    void nodesByDocumentFiltersProvenanceDoc() {
+        JsonNode nodes = mapper.createObjectNode().set("nodes", mapper.createArrayNode()
+                .add(mapper.createObjectNode().put("name", "UDP协议")
+                        .set("provenance", mapper.createObjectNode().put("doc", "lecture1.txt")))
+                .add(mapper.createObjectNode().put("name", "TCP协议")
+                        .set("provenance", mapper.createObjectNode().put("doc", "lecture2.txt")))
+                .add(mapper.createObjectNode().put("name", "无来源节点")));
+        when(engineClient.get(anyString())).thenReturn(envelope(nodes));
+
+        JsonNode result = service.nodesByDocument(1L, "lecture1.txt");
+
+        assertEquals(1, result.size());
+        assertEquals("UDP协议", result.get(0).path("name").asText());
+        ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
+        verify(engineClient).get(path.capture());
+        assert path.getValue().contains("course_ref=CS101");
+        assert !path.getValue().contains("status=");
+    }
 }

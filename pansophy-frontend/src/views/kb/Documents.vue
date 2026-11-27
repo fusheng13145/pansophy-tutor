@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import {
   abortUploadSession,
   completeUploadSession,
   createUploadSession,
   deleteDocument,
+  fetchDocumentKnowledgePoints,
   fetchDocumentVersions,
   fetchDocuments,
   fetchUploadSessions,
@@ -20,6 +22,7 @@ import type {
   CourseView,
   DocumentVersionView,
   DocumentView,
+  KgNodeView,
   UploadSessionView,
 } from '@/api/types'
 import Modal from '@/components/Modal.vue'
@@ -30,6 +33,8 @@ const CHUNK_THRESHOLD = 20 * 1024 * 1024
 const CHUNK_SIZE = 5 * 1024 * 1024
 
 const userStore = useUserStore()
+const route = useRoute()
+const router = useRouter()
 const canManage = computed(() => ['ADMIN', 'TEACHER'].includes(userStore.role))
 
 const records = ref<DocumentView[]>([])
@@ -60,6 +65,11 @@ const savingEdit = ref(false)
 const versionDoc = ref<DocumentView | null>(null)
 const versions = ref<DocumentVersionView[]>([])
 const loadingVersions = ref(false)
+
+/** 文档反向关联的知识点（T6.13） */
+const knowledgeDoc = ref<DocumentView | null>(null)
+const knowledgeNodes = ref<KgNodeView[]>([])
+const loadingKnowledge = ref(false)
 
 /** 替换内容待处理文档 */
 const replaceTarget = ref<DocumentView | null>(null)
@@ -291,6 +301,24 @@ async function openVersions(doc: DocumentView) {
   }
 }
 
+async function openKnowledge(doc: DocumentView) {
+  knowledgeDoc.value = doc
+  knowledgeNodes.value = []
+  loadingKnowledge.value = true
+  try {
+    const resp = await fetchDocumentKnowledgePoints(doc.id)
+    knowledgeNodes.value = resp.data
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '关联知识点加载失败'
+  } finally {
+    loadingKnowledge.value = false
+  }
+}
+
+function openGraphForNode(doc: DocumentView, nodeName: string) {
+  void router.push({ name: 'graph', query: { courseId: String(doc.courseId), topic: nodeName } })
+}
+
 async function onDelete(doc: DocumentView) {
   if (!window.confirm(`确定删除文档「${doc.title}」吗？其分片与引用将一并清理。`)) return
   try {
@@ -316,6 +344,8 @@ function nextPage() {
 }
 
 onMounted(() => {
+  const keywordFromRoute = route.query.keyword
+  if (typeof keywordFromRoute === 'string') keyword.value = keywordFromRoute
   void loadCourses().then(() => load())
 })
 </script>
@@ -425,6 +455,7 @@ onMounted(() => {
             <button class="btn btn-ghost mini" type="button" @click="openEdit(doc)">编辑</button>
             <button class="btn btn-ghost mini" type="button" :disabled="replacing" @click="pickReplaceFile(doc)">替换</button>
             <button class="btn btn-ghost mini" type="button" @click="openVersions(doc)">版本</button>
+            <button class="btn btn-ghost mini" type="button" @click="openKnowledge(doc)">知识点</button>
             <button class="btn btn-ghost mini" type="button" @click="onDelete(doc)">删除</button>
           </td>
         </tr>
@@ -494,6 +525,39 @@ onMounted(() => {
         </tr>
       </tbody>
     </table>
+  </Modal>
+
+  <!-- 关联知识点弹窗（T6.13） -->
+  <Modal
+    :open="knowledgeDoc != null"
+    :title="`关联知识点 · ${knowledgeDoc?.title ?? ''}`"
+    width="640px"
+    @update:open="knowledgeDoc = null"
+  >
+    <p class="knowledge-hint">
+      以下知识点在抽取时以「{{ knowledgeDoc?.fileName }}」为来源文档，可跳转到图谱定位。
+    </p>
+    <ul v-if="knowledgeNodes.length" class="knowledge-list">
+      <li v-for="node in knowledgeNodes" :key="node.name" class="knowledge-item">
+        <div class="knowledge-main">
+          <b>{{ node.name }}</b>
+          <span v-if="node.chapter" class="badge badge-unknown">{{ node.chapter }}</span>
+          <p v-if="node.definition" class="knowledge-def">{{ node.definition }}</p>
+          <p v-if="node.provenance?.section" class="knowledge-source">
+            来源片段：{{ node.provenance.section }}
+          </p>
+        </div>
+        <button
+          class="btn btn-ghost mini"
+          type="button"
+          @click="knowledgeDoc && openGraphForNode(knowledgeDoc, node.name)"
+        >
+          在图谱中查看
+        </button>
+      </li>
+    </ul>
+    <p v-else-if="!loadingKnowledge" class="empty">该文档暂未抽取到关联知识点。</p>
+    <p v-else class="empty">加载中…</p>
   </Modal>
 </template>
 
@@ -619,5 +683,55 @@ onMounted(() => {
   color: var(--text-faint);
   text-align: center;
   padding: 24px 0;
+}
+
+.knowledge-hint {
+  margin: 0 0 var(--spacing-12);
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.7;
+}
+
+.knowledge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.knowledge-item {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--spacing-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+.knowledge-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.knowledge-main b {
+  font-size: 13px;
+}
+
+.knowledge-def {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-ghost);
+}
+
+.knowledge-source {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-faint);
 }
 </style>

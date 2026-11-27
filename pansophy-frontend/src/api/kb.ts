@@ -3,6 +3,7 @@ import type {
   ApiResponse,
   DocumentVersionView,
   DocumentView,
+  KgNodeView,
   PageResult,
   UploadSessionView,
 } from './types'
@@ -51,6 +52,11 @@ export function replaceDocument(id: number, file: File) {
 /** 查询文档版本历史（KB-4）。 */
 export function fetchDocumentVersions(id: number) {
   return request.get<unknown, ApiResponse<DocumentVersionView[]>>(`/documents/${id}/versions`)
+}
+
+/** 文档→知识点反向回溯（T6.13）：该文档为来源的图谱节点。 */
+export function fetchDocumentKnowledgePoints(id: number) {
+  return request.get<unknown, ApiResponse<KgNodeView[]>>(`/documents/${id}/knowledge-points`)
 }
 
 /** 初始化分片上传会话（T6.12）。 */

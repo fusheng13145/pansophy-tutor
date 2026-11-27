@@ -9,6 +9,7 @@ import com.pansophy.tutor.kb.dto.UploadSessionCreateRequest;
 import com.pansophy.tutor.kb.dto.UploadSessionView;
 import com.pansophy.tutor.kb.service.ChunkUploadService;
 import com.pansophy.tutor.kb.service.DocumentService;
+import com.pansophy.tutor.kg.service.KgService;
 import com.pansophy.tutor.security.SecurityUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,10 +32,13 @@ public class DocumentController {
 
     private final DocumentService documentService;
     private final ChunkUploadService chunkUploadService;
+    private final KgService kgService;
 
-    public DocumentController(DocumentService documentService, ChunkUploadService chunkUploadService) {
+    public DocumentController(DocumentService documentService, ChunkUploadService chunkUploadService,
+                              KgService kgService) {
         this.documentService = documentService;
         this.chunkUploadService = chunkUploadService;
+        this.kgService = kgService;
     }
 
     @PostMapping
@@ -97,6 +101,13 @@ public class DocumentController {
     @GetMapping("/{id}")
     public ApiResponse<DocumentView> get(@PathVariable Long id) {
         return ApiResponse.ok(documentService.get(id));
+    }
+
+    /** 文档—知识点反向回溯（T6.13）：列出该文档为来源的图谱节点。 */
+    @GetMapping("/{id}/knowledge-points")
+    public ApiResponse<com.fasterxml.jackson.databind.JsonNode> knowledgePoints(@PathVariable Long id) {
+        DocumentView document = documentService.get(id);
+        return ApiResponse.ok(kgService.nodesByDocument(document.courseId(), document.fileName()));
     }
 
     @PutMapping("/{id}")
