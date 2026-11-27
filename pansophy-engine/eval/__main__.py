@@ -1,7 +1,7 @@
-"""评测工具统一入口：`python -m eval <check|run|merge|sample|stats>`。
+"""评测工具统一入口：`python -m eval <check|run|merge|sample|stats|survey>`。
 
-T7.2 与 T7.3 共用一套数据/指标口径：check 只校验数据集，run/merge 走问答评测，
-sample/stats 走图谱标注；均不需要模型即可执行 check 与 sample。
+T7.2、T7.3、T7.4 共用一套数据/指标口径：check 校验问答集，run/merge 走问答评测，
+sample/stats 走图谱标注，survey 汇总满意度回收表；均不需要模型即可执行 check / sample / survey。
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from eval.dataset import (
     ready_questions,
 )
 from eval.runner import run, write_json, write_report
+from eval.survey import load_responses, summarize, write_report as write_survey_report, write_template
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -104,6 +105,25 @@ def _stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def _survey(args: argparse.Namespace) -> int:
+    if args.template:
+        out = write_template(args.template)
+        print(f"回收表模板已写入 {out}")
+        return 0
+    if not args.responses:
+        raise SystemExit("survey 需要 --responses 或 --template")
+    result = summarize(load_responses(args.responses), issued=args.issued)
+    if args.out:
+        Path(args.out).write_text(
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    report = write_survey_report(result, args.report or "eval/results/satisfaction.md")
+    print(f"回收={result['returned']} 有效={result['valid']} 满意度={result['satisfaction']} "
+          f"95%CI={result['satisfaction_ci95']} 小样本={'是' if result['small_sample'] else '否'}")
+    print(f"汇总报告已写入 {report}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m eval", description="T7.2/T7.3 评测工具")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -143,6 +163,14 @@ def build_parser() -> argparse.ArgumentParser:
     stats.add_argument("--annotations", required=True)
     stats.add_argument("--out", default=None)
     stats.set_defaults(func=_stats)
+
+    survey = sub.add_parser("survey", help="校验满意度回收表并汇总 M-3")
+    survey.add_argument("--responses", default=None)
+    survey.add_argument("--template", default=None, help="输出空回收表模板后退出")
+    survey.add_argument("--issued", type=int, default=None, help="发放数，用于计算回收率")
+    survey.add_argument("--out", default=None, help="汇总 JSON 输出路径")
+    survey.add_argument("--report", default="eval/results/satisfaction.md")
+    survey.set_defaults(func=_survey)
     return parser
 
 
