@@ -15,12 +15,10 @@ from app.config import settings
 from app.kg.llm import LlmClient, build_llm_client
 from app.kg.repository import build_repository
 from app.rag.context import assemble_messages, extract_citations
-from app.rag.factory import build_embedder
 from app.rag.graph_context import GraphContext, GraphContextBuilder
 from app.rag.hybrid import HybridRetriever
-from app.rag.keyword_index import Bm25KeywordIndex
+from app.rag.index_store import get_embedder, get_keyword_index, get_vector_index
 from app.rag.models import SearchHit
-from app.rag.vector_index import InMemoryVectorIndex
 
 FALLBACK_ANSWER = "课程资料中未找到相关依据。"
 
@@ -106,12 +104,13 @@ class QaService:
 
 
 def build_qa_service() -> QaService:
-    """按默认装配检索器、图谱构建器与对话模型的问答服务。"""
-    embedder = build_embedder()
-    keyword_index = Bm25KeywordIndex()
-    vector_index = InMemoryVectorIndex()
+    """按默认装配检索器、图谱构建器与对话模型的问答服务。
+
+    检索索引复用 :mod:`app.rag.index_store` 的跨请求单例，与 ingest 灌入落同一批索引。
+    """
+    embedder = get_embedder()
     retriever = HybridRetriever.from_settings(
-        embedder, keyword_index, vector_index, settings
+        embedder, get_keyword_index(), get_vector_index(), settings
     )
     graph_builder = GraphContextBuilder(build_repository())
     llm = build_llm_client()

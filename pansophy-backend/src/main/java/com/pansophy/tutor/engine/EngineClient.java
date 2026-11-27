@@ -4,7 +4,10 @@ import com.pansophy.tutor.security.CurrentUser;
 import com.pansophy.tutor.security.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -13,6 +16,8 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+
+import java.util.Map;
 
 /**
  * 后端 → AI 引擎适配层（T4.3）：统一封装协议转换、身份与内部密钥透传、超时控制与异常降级。
@@ -80,20 +85,46 @@ public class EngineClient {
         }
     }
 
+    /**
+     * multipart 表单上传调用引擎：文件字节随表单字段一并提交，按统一信封解析。
+     * 用于文档入库编排（ingest），文件由后端读取后直传引擎，引擎不反向访问对象存储。
+     */
+    public EngineEnvelope postMultipart(String path, byte[] fileBytes, String fileName,
+                                        Map<String, Object> formFields) {
+        org.springframework.util.MultiValueMap<String, Object> body =
+                new org.springframework.util.LinkedMultiValueMap<>();
+        body.add("file", new ByteArrayResource(fileBytes) {
+            @Override
+            public String getFilename() {
+                return fileName;
+            }
+        });
+        if (formFields != null) {
+            formFields.forEach(body::add);
+        }
+        ResponseEntity<EngineEnvelope> response;
+        try {
+            response = restClient.post().uri(path)
+                    .headers(this::applyIdentityHeaders)
+                    .contentType(MediaType.MULTIPART_FORM_DATA)
+                    .body(body)
+                    .retrieve().toEntity(EngineEnvelope.class);
+        } catch (ResourceAccessException e) {
+            throw new EngineUnavailableException("AI 引擎连接超时或不可达", e);
+        } catch (HttpServerErrorException e) {
+            throw new EngineUnavailableException("AI 引擎返回上游错误：" + e.getStatusCode().value(), e);
+        } catch (HttpClientErrorException e) {
+            throw new EngineRejectedException("AI 引擎拒绝请求：" + e.getStatusCode().value(), e);
+        } catch (RestClientException e) {
+            throw new EngineException("AI 引擎响应异常：" + e.getMessage(), e);
+        }
+        return unwrap(response);
+    }
+
     private EngineEnvelope exchange(String path, HttpMethod method, Object body) {
         ResponseEntity<EngineEnvelope> response;
         try {
-            var request = restClient.method(method).uri(path).headers(headers -> {
-                if (internalKey != null && !internalKey.isBlank()) {
-                    headers.set("X-Internal-Key", internalKey);
-                }
-                CurrentUser currentUser = SecurityUtils.currentUser();
-                if (currentUser != null) {
-                    headers.set("X-User-Id", String.valueOf(currentUser.userId()));
-                    headers.set("X-Username", currentUser.username());
-                    headers.set("X-Role", currentUser.role());
-                }
-            });
+            var request = restClient.method(method).uri(path).headers(this::applyIdentityHeaders);
             var requestWithBody = body != null ? request.body(body) : request;
             response = requestWithBody.retrieve().toEntity(EngineEnvelope.class);
         } catch (ResourceAccessException e) {
@@ -105,7 +136,22 @@ public class EngineClient {
         } catch (RestClientException e) {
             throw new EngineException("AI 引擎响应异常：" + e.getMessage(), e);
         }
+        return unwrap(response);
+    }
 
+    private void applyIdentityHeaders(HttpHeaders headers) {
+        if (internalKey != null && !internalKey.isBlank()) {
+            headers.set("X-Internal-Key", internalKey);
+        }
+        CurrentUser currentUser = SecurityUtils.currentUser();
+        if (currentUser != null) {
+            headers.set("X-User-Id", String.valueOf(currentUser.userId()));
+            headers.set("X-Username", currentUser.username());
+            headers.set("X-Role", currentUser.role());
+        }
+    }
+
+    private EngineEnvelope unwrap(ResponseEntity<EngineEnvelope> response) {
         EngineEnvelope envelope = response.getBody();
         if (envelope == null) {
             throw new EngineException("AI 引擎响应为空");

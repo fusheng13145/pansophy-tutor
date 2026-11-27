@@ -51,19 +51,22 @@ public class DocumentService {
     private final StorageService storageService;
     private final CourseService courseService;
     private final OperationLogWriter auditWriter;
+    private final DocumentIngestService ingestService;
 
     public DocumentService(DocumentMapper documentMapper,
                            DocumentChunkMapper chunkMapper,
                            DocumentVersionMapper versionMapper,
                            StorageService storageService,
                            CourseService courseService,
-                           OperationLogWriter auditWriter) {
+                           OperationLogWriter auditWriter,
+                           DocumentIngestService ingestService) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
         this.versionMapper = versionMapper;
         this.storageService = storageService;
         this.courseService = courseService;
         this.auditWriter = auditWriter;
+        this.ingestService = ingestService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -91,6 +94,9 @@ public class DocumentService {
         documentMapper.insert(document);
 
         insertVersion(document, originalName, objectKey, suffix, file.getSize(), uploaderId, true);
+
+        // 落库后同步触发引擎解析 → 向量化 → 图谱入库；状态回写与失败留痕由编排服务负责。
+        ingestService.ingest(document, course, content);
 
         auditWriter.recordSuccess("KB", "CREATE", "DOCUMENT", String.valueOf(document.getId()),
                 "POST /api/v1/documents", "上传文档：" + originalName);
@@ -153,6 +159,7 @@ public class DocumentService {
     @Transactional(rollbackFor = Exception.class)
     public DocumentView replaceContent(Long id, MultipartFile file, Long uploaderId) {
         Document document = requireWritableDocument(id);
+        Course course = courseService.requireWritableCourse(document.getCourseId());
         byte[] content = validateAndRead(file);
 
         String originalName = originalFileName(file);
@@ -182,6 +189,9 @@ public class DocumentService {
         chunkMapper.delete(new LambdaQueryWrapper<DocumentChunk>()
                 .eq(DocumentChunk::getDocumentId, id));
 
+        // 新内容落库后重新触发引擎入库编排；旧分片已清理，状态回写由编排服务负责。
+        ingestService.ingest(document, course, content);
+
         auditWriter.recordSuccess("KB", "UPDATE", "DOCUMENT", String.valueOf(id),
                 "POST /api/v1/documents/" + id + "/versions",
                 "替换文档内容，升级至版本 " + nextVersion + "：" + originalName);
@@ -198,14 +208,6 @@ public class DocumentService {
         List<DocumentVersionView> views = new ArrayList<>(versions.size());
         versions.forEach(version -> views.add(DocumentVersionView.from(version)));
         return views;
-    }
-
-    /** 解析完成回调（预留）：由后续引擎 ingest 链路在分块完成后回填分片数量与状态。 */
-    public void markParsed(Long documentId, int chunkCount) {
-        Document document = requireDocument(documentId);
-        document.setChunkCount(chunkCount);
-        document.setStatus("READY");
-        documentMapper.updateById(document);
     }
 
     // ── 内部辅助 ──────────────────────────────────────────────────────────────

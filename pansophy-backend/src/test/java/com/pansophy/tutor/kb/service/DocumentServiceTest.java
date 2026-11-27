@@ -41,6 +41,7 @@ class DocumentServiceTest {
     private StorageService storageService;
     private CourseService courseService;
     private OperationLogWriter auditWriter;
+    private DocumentIngestService ingestService;
     private DocumentService service;
 
     @BeforeEach
@@ -51,8 +52,9 @@ class DocumentServiceTest {
         storageService = mock(StorageService.class);
         courseService = mock(CourseService.class);
         auditWriter = mock(OperationLogWriter.class);
+        ingestService = mock(DocumentIngestService.class);
         service = new DocumentService(documentMapper, chunkMapper, versionMapper,
-                storageService, courseService, auditWriter);
+                storageService, courseService, auditWriter, ingestService);
 
         Course course = new Course();
         course.setId(1L);
@@ -88,6 +90,7 @@ class DocumentServiceTest {
         assertEquals("PENDING", view.status());
         verify(documentMapper).insert(any(Document.class));
         verify(versionMapper).insert(any(DocumentVersion.class));
+        verify(ingestService).ingest(any(Document.class), any(Course.class), any());
         verify(auditWriter).recordSuccess(any(), any(), any(), any(), any(), any());
     }
 
@@ -111,6 +114,7 @@ class DocumentServiceTest {
         verify(versionMapper).insert(any(DocumentVersion.class));
         verify(documentMapper).updateById(any(Document.class));
         verify(chunkMapper).delete(any());
+        verify(ingestService).ingest(any(Document.class), any(Course.class), any());
     }
 
     @Test

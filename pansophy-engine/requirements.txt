@@ -5,6 +5,7 @@ pydantic==2.13.2
 pydantic-settings==2.10.1
 httpx==0.28.1
 python-dotenv==1.0.1
+python-multipart>=0.0.9,<1
 
 # ===== 检索与向量化（RAG 链路，RAG 任务阶段安装验证）=====
 numpy>=1.26,<3
