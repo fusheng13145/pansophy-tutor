@@ -35,11 +35,12 @@ class Settings(BaseSettings):
     extract_max_chars: int = 2000
 
     # 嵌入向量化（T3.1）：云端 OpenAI 兼容 /v1/embeddings，端点与对话模型可指向不同服务商
-    embedding_base_url: str = ''
+    # 当前选型：硅基流动 BAAI/bge-m3（1024 维、免费），与 EMBEDDING_DIMENSIONS 默认值一致
+    embedding_base_url: str = 'https://api.siliconflow.cn/v1'
     embedding_api_key: str = ''
-    embedding_model: str = ''
+    embedding_model: str = 'BAAI/bge-m3'
     embedding_dimensions: int = 1024
-    embedding_batch_size: int = 64
+    embedding_batch_size: int = 32
     embedding_min_score: float = 0.0
     embedding_timeout: float = 30.0
 
