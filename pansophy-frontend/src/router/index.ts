@@ -34,7 +34,7 @@ const routes: RouteRecordRaw[] = [
         path: 'graph',
         name: 'graph',
         component: () => import('@/views/graph/Graph.vue'),
-        meta: { title: '图谱浏览', roles: ['STUDENT'] },
+        meta: { title: '图谱浏览', roles: ['ADMIN', 'TEACHER', 'STUDENT'] },
       },
       {
         path: 'path',

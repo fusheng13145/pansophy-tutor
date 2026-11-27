@@ -256,3 +256,45 @@ export interface QaSessionDetail {
   updatedAt: string | null
   messages: QaMessageView[]
 }
+
+/** 图谱溯源条目（引擎契约 snake_case 原样透传）。 */
+export interface KgProvenance {
+  doc: string | null
+  section: string | null
+  chunk_index: number | null
+  evidence: string | null
+}
+
+/** 图谱知识点节点（引擎 KnowledgeNode 透传，字段名保持引擎口径）。 */
+export interface KgNodeView {
+  type: string
+  name: string
+  definition: string | null
+  aliases: string[]
+  chapter: string | null
+  order_index: number | null
+  status: string
+  course_ref: string | null
+  chapter_ref: string | null
+  provenance: KgProvenance | null
+}
+
+/** 图谱关系边（引擎 KnowledgeRelation 透传）。 */
+export interface KgRelationView {
+  source: string
+  target: string
+  type: string
+  raw_label: string | null
+  confidence: number | null
+  provenance: KgProvenance | null
+}
+
+/** 图谱节点集响应信封 data。 */
+export interface KgNodeGraph {
+  nodes: KgNodeView[]
+}
+
+/** 图谱关系集响应信封 data。 */
+export interface KgRelationGraph {
+  relations: KgRelationView[]
+}

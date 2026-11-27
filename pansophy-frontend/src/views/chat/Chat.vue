@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   askQuestion,
   deleteQaSession,
@@ -33,6 +34,7 @@ const courses = ref<CourseView[]>([])
 const sessions = ref<QaSessionView[]>([])
 const messages = ref<ChatMessage[]>([])
 const input = ref('')
+const route = useRoute()
 
 const activeSessionId = ref('')
 const pendingCourseId = ref<number | null>(null)
@@ -284,6 +286,9 @@ onMounted(() => {
   syncNarrow()
   narrowMedia = typeof window.matchMedia === 'function' ? window.matchMedia(NARROW_QUERY) : null
   narrowMedia?.addEventListener('change', syncNarrow)
+  // VZ-5：从图谱节点跳转时，按知识点名预填问题输入框（不自动发送，由用户确认）。
+  const topic = typeof route.query.topic === 'string' ? route.query.topic.trim() : ''
+  if (topic) input.value = `关于「${topic}」，请结合课程资料说明它的概念、前置知识与相关联系。`
   void nextTick(autosize)
 })
 
