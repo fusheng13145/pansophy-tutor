@@ -25,10 +25,13 @@
 | `runner.py` | 逐题调用、知识题/拒答题分流判分、汇总、JSON 与 Markdown 报告 |
 | `scorer.py` | 判分内核：`coverage / recall_at_k / refused / traceable` |
 | `annotation.py` | 候选校验、去重、域×粒度抽样、批次 CSV、多数票与 κ/区间统计 |
+| `survey.py` | 满意度回收表校验、M-3 与分题 / 分角色汇总、Markdown 报告 |
+| `stats.py` | Wilson 区间与 Fleiss κ 共用统计内核 |
 | `__main__.py` | 统一 CLI |
 | `qa_dataset.jsonl` | 问答评测集（21 题：19 知识题 + 2 拒答题） |
 | `kg_annotation_guide.md` | 标注操作说明（抽样、判定边界、仲裁、回流） |
 | `kg_annotation_template.csv` | 标注批次空表（列结构冻结） |
+| `satisfaction_template.csv` | 满意度回收空表（列结构与 `docs/满意度问卷模板.md` 对应） |
 
 ## 3. 评测集
 
@@ -58,6 +61,7 @@
 | `refusal_accuracy` | 拒答题中按预期拒答的比例（答对即 `refused=true`） |
 | `traceable_rate` | 答案携带来源且每条含 `doc` / `source` 标识的比例 |
 | `by_domain` | 知识域题数与覆盖率；`课程外` 不参与覆盖率 |
+| `satisfaction` | M-3：总体评分 4 分及以上问卷数 / 有效问卷数（T7.4） |
 
 规则化命中不等同人工判定的答案正确；语义级判定（LLM-as-judge）列为 T6.15 后置项，接入前报告不填该列。指标为结题待验证目标，取得实测值前不宣称达标。
 
@@ -70,6 +74,8 @@ Set-Location pansophy-engine
 .venv\Scripts\python.exe -m eval merge eval/results/run-a.json eval/results/run-b.json
 .venv\Scripts\python.exe -m eval sample --candidates candidates.jsonl --out eval/results/kg_batch.csv
 .venv\Scripts\python.exe -m eval stats --annotations eval/results/kg_batch.csv
+.venv\Scripts\python.exe -m eval survey --template eval/satisfaction_template.csv
+.venv\Scripts\python.exe -m eval survey --responses eval/results/satisfaction.csv --issued 40
 ```
 
 `run` 逐题记录答错/调用失败，单题失败不中断整批；存在 `errors` 时进程退出码为 1，便于接入 T6.16 的 CI 门禁。结果 JSON 含数据集指纹、抽样分布、端点与耗时，供复现核对。
@@ -82,11 +88,18 @@ Set-Location pansophy-engine
 - 批次列含 `sample_id`、`domain`、`level`；`level` 由章节编号推断（1 章 / 2 节 / 3 知识点）。
 - 统计：三人独立判定取多数票，`✓` 计正确，`△/✗/无多数` 不计正确；输出准确率、Wilson 95% 区间与 Fleiss κ；未填齐与非法档位单列，不进入分母。
 
-## 7. 自检
+## 7. 满意度回收（T7.4）
+
+- 回收表列：`response_id / role / stage / course / q1~q7 / feedback_helpful / feedback_improve / feedback_missing / submitted_at`；`role` 接受 `教师 / 学生`（兼容 teacher / student）。
+- 评分 1~5，空值或 `无法评价 / 不适用` 记为该题“未评价”，不计入该题分母；总体题 `q7` 未评价的问卷记为无效，不进入 M-3 分母，但保留在回收数中。
+- 指标：M-3 = `q7 >= 4` 的问卷数 ÷ 有效问卷数；同时输出 Wilson 95% 区间、回收率（需 `--issued`）、有效率、分题均值与 4 分及以上占比、教师 / 学生分组结果、开放反馈原文。
+- 有效样本少于 30 份标为小样本，只作定性结论；取得实测前不宣称 M-3 达标。回收与整改流程见 `docs/T7.4内测与反馈台账.md`。
+
+## 8. 自检
 
 ```powershell
 .venv\Scripts\python.exe -m eval check
-.venv\Scripts\python.exe -m pytest tests/test_eval_dataset.py tests/test_eval_runner.py tests/test_eval_annotation.py tests/test_eval_scorer.py -q
+.venv\Scripts\python.exe -m pytest tests/test_eval_dataset.py tests/test_eval_runner.py tests/test_eval_annotation.py tests/test_eval_scorer.py tests/test_eval_survey.py -q
 ```
 
-`check` 应输出 21 题且无质量提示；单测覆盖数据集校验、知识/拒答分流、汇总、去重、分层抽样、多数票、κ 与置信区间。
+`check` 应输出 21 题且无质量提示；单测覆盖数据集校验、知识/拒答分流、汇总、去重、分层抽样、多数票、κ、置信区间与满意度换算。
