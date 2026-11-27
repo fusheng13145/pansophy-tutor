@@ -11,8 +11,12 @@ _MULTI_NL = re.compile(r"\n{3,}")
 _CJK_RE = re.compile(r"[一-鿿]")
 
 
-def clean_text(text: str) -> str:
-    """规范化空白、去除不可见与控制字符，并合并中文硬换行。"""
+def clean_text(text: str, *, merge_linebreaks: bool = True) -> str:
+    """规范化空白、去除不可见与控制字符，并按需合并中文硬换行。
+
+    ``merge_linebreaks=False`` 用于章节识别前的清洗：保留原始行结构，避免标题行与
+    正文行被合并、导致小节标题丢失（section 归属与溯源依据随之为空）。
+    """
     if not text:
         return ""
     text = _INVISIBLE.sub("", text)
@@ -20,7 +24,8 @@ def clean_text(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _MULTI_SPACE.sub(" ", text)
     text = _MULTI_NL.sub("\n\n", text)
-    text = _merge_cjk_linebreaks(text)
+    if merge_linebreaks:
+        text = _merge_cjk_linebreaks(text)
     return text.strip()
 
 

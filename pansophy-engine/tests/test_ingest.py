@@ -32,6 +32,12 @@ def test_clean_keeps_break_after_sentence_punctuation():
     assert clean_text(text) == text
 
 
+def test_clean_keeps_line_structure_when_sectionizing():
+    text = "1.1 网络体系结构\n计算机网络采用分层结构。"
+    assert clean_text(text, merge_linebreaks=False) == text
+    assert clean_text(text) == "1.1 网络体系结构计算机网络采用分层结构。"
+
+
 # ── 分块 ──────────────────────────────────────────────────────────────
 
 
@@ -89,6 +95,18 @@ def test_parse_txt_roundtrip():
 def test_parse_unsupported_type_raises():
     with pytest.raises(UnsupportedDocumentError):
         parse_and_chunk("x.exe", "exe", b"MZ")
+
+
+def test_parse_keeps_numbered_subsection_headings():
+    raw = (
+        "1.1 网络体系结构\n计算机网络采用分层体系结构。\n"
+        "1.2 物理层\n物理层传输原始比特流。"
+    ).encode("utf-8")
+    doc = parse_and_chunk("sections.txt", "txt", raw)
+    assert [chunk.section for chunk in doc.chunks] == [
+        "1.1 网络体系结构",
+        "1.2 物理层",
+    ]
 
 
 def test_parse_empty_document_yields_no_chunks():
