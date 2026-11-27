@@ -1,5 +1,7 @@
 package com.pansophy.tutor.kb.storage;
 
+import com.pansophy.tutor.common.exception.BusinessException;
+import com.pansophy.tutor.common.exception.ErrorCode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,19 @@ public class LocalStorageService implements StorageService {
             throw new UncheckedIOException("文件写入失败", e);
         }
         return objectKey;
+    }
+
+    @Override
+    public byte[] load(String objectKey) {
+        Path target = root.resolve(objectKey).normalize();
+        if (!target.startsWith(root)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "非法对象键");
+        }
+        try {
+            return Files.readAllBytes(target);
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "对象不存在或不可读：" + objectKey);
+        }
     }
 
     @Override

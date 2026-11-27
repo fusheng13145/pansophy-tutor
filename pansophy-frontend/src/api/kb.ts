@@ -1,5 +1,11 @@
 import request from './request'
-import type { ApiResponse, DocumentVersionView, DocumentView, PageResult } from './types'
+import type {
+  ApiResponse,
+  DocumentVersionView,
+  DocumentView,
+  PageResult,
+  UploadSessionView,
+} from './types'
 
 export interface DocumentQuery {
   courseId?: number
@@ -45,4 +51,40 @@ export function replaceDocument(id: number, file: File) {
 /** 查询文档版本历史（KB-4）。 */
 export function fetchDocumentVersions(id: number) {
   return request.get<unknown, ApiResponse<DocumentVersionView[]>>(`/documents/${id}/versions`)
+}
+
+/** 初始化分片上传会话（T6.12）。 */
+export function createUploadSession(payload: {
+  fileName: string
+  fileSize: number
+  courseId: number
+  chapterId?: number
+  chunkSize?: number
+}) {
+  return request.post<unknown, ApiResponse<UploadSessionView>>('/documents/uploads', payload)
+}
+
+export function fetchUploadSessions(params: { courseId?: number; status?: string }) {
+  return request.get<unknown, ApiResponse<UploadSessionView[]>>('/documents/uploads', { params })
+}
+
+export function fetchUploadSession(id: number) {
+  return request.get<unknown, ApiResponse<UploadSessionView>>(`/documents/uploads/${id}`)
+}
+
+export function uploadDocumentChunk(id: number, index: number, chunk: Blob) {
+  const form = new FormData()
+  form.append('file', chunk, `chunk-${index}`)
+  return request.post<unknown, ApiResponse<UploadSessionView>>(
+    `/documents/uploads/${id}/chunks/${index}`,
+    form,
+  )
+}
+
+export function completeUploadSession(id: number) {
+  return request.post<unknown, ApiResponse<UploadSessionView>>(`/documents/uploads/${id}/complete`)
+}
+
+export function abortUploadSession(id: number) {
+  return request.delete<unknown, ApiResponse<UploadSessionView>>(`/documents/uploads/${id}`)
 }

@@ -28,6 +28,8 @@ engine:
   internal-key: ${ENGINE_INTERNAL_KEY:}
   connect-timeout-ms: ${ENGINE_CONNECT_TIMEOUT_MS:2000}
   read-timeout-ms: ${ENGINE_READ_TIMEOUT_MS:3000}
+  # 文档解析 / 向量化 / 图谱抽取为同步长任务，单独放宽读超时，避免大文件入库被 3s 截断
+  ingest-read-timeout-ms: ${ENGINE_INGEST_READ_TIMEOUT_MS:120000}
 
 app:
   jwt:

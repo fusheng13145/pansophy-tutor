@@ -2,19 +2,32 @@
 import { computed, onMounted, ref } from 'vue'
 import { useUserStore } from '@/stores/user'
 import {
+  abortUploadSession,
+  completeUploadSession,
+  createUploadSession,
   deleteDocument,
   fetchDocumentVersions,
   fetchDocuments,
+  fetchUploadSessions,
   replaceDocument,
   updateDocument,
   uploadDocument,
+  uploadDocumentChunk,
 } from '@/api/kb'
 import { fetchCourses, fetchChapters } from '@/api/course'
-import type { ChapterView, CourseView, DocumentVersionView, DocumentView } from '@/api/types'
+import type {
+  ChapterView,
+  CourseView,
+  DocumentVersionView,
+  DocumentView,
+  UploadSessionView,
+} from '@/api/types'
 import Modal from '@/components/Modal.vue'
 import { formatSize, totalPages as calcTotalPages } from '@/utils/format'
 
 const PAGE_SIZE = 20
+const CHUNK_THRESHOLD = 20 * 1024 * 1024
+const CHUNK_SIZE = 5 * 1024 * 1024
 
 const userStore = useUserStore()
 const canManage = computed(() => ['ADMIN', 'TEACHER'].includes(userStore.role))
@@ -25,6 +38,10 @@ const page = ref(1)
 const error = ref('')
 const keyword = ref('')
 const uploading = ref(false)
+const uploadPercent = ref(0)
+const uploadMessage = ref('')
+const activeSessions = ref<UploadSessionView[]>([])
+const resumeTarget = ref<UploadSessionView | null>(null)
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const replaceInput = ref<HTMLInputElement | null>(null)
@@ -84,9 +101,25 @@ async function loadCourses() {
     if (courses.value.length > 0) {
       courseId.value = courses.value[0].id
       await loadChapters(courseId.value)
+      await loadUploadSessions()
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载课程失败'
+  }
+}
+
+async function loadUploadSessions() {
+  if (!canManage.value || courseId.value == null) {
+    activeSessions.value = []
+    return
+  }
+  try {
+    activeSessions.value = (await fetchUploadSessions({
+      courseId: courseId.value,
+      status: 'UPLOADING',
+    })).data
+  } catch {
+    activeSessions.value = []
   }
 }
 
@@ -94,6 +127,7 @@ function onCourseChange() {
   void loadChapters(courseId.value!).then(() => {
     page.value = 1
     void load()
+    void loadUploadSessions()
   })
 }
 
@@ -115,17 +149,81 @@ async function onUploadPicked(event: Event) {
     input.value = ''
     return
   }
+
+  const resume = resumeTarget.value
+  resumeTarget.value = null
+  if (resume != null && (file.name !== resume.fileName || file.size !== resume.fileSize)) {
+    error.value = '续传需选择同一文件（文件名与大小一致）'
+    input.value = ''
+    return
+  }
+
   uploading.value = true
   error.value = ''
+  uploadMessage.value = ''
+  uploadPercent.value = resume?.percent ?? 0
   try {
-    await uploadDocument({ file, courseId: courseId.value, chapterId: chapterId.value ?? undefined })
+    if (resume != null || file.size > CHUNK_THRESHOLD) {
+      await runChunkedUpload(file, resume)
+    } else {
+      await uploadDocument({ file, courseId: courseId.value, chapterId: chapterId.value ?? undefined })
+      uploadMessage.value = '上传成功，已进入解析'
+    }
     page.value = 1
     await load()
+    await loadUploadSessions()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '上传失败'
+    await loadUploadSessions()
   } finally {
     uploading.value = false
     input.value = ''
+  }
+}
+
+async function runChunkedUpload(file: File, existing: UploadSessionView | null) {
+  let session = existing
+  if (session == null) {
+    const resp = await createUploadSession({
+      fileName: file.name,
+      fileSize: file.size,
+      courseId: courseId.value!,
+      chapterId: chapterId.value ?? undefined,
+      chunkSize: CHUNK_SIZE,
+    })
+    session = resp.data
+  }
+
+  const uploaded = new Set(session.uploadedIndexes)
+  for (let index = 0; index < session.totalChunks; index++) {
+    if (uploaded.has(index)) continue
+    const start = index * session.chunkSize
+    const chunk = file.slice(start, Math.min(file.size, start + session.chunkSize))
+    session = (await uploadDocumentChunk(session.id, index, chunk)).data
+    uploadPercent.value = session.percent
+    uploadMessage.value = `已上传 ${session.uploadedChunks} / ${session.totalChunks} 片`
+  }
+
+  const completed = (await completeUploadSession(session.id)).data
+  uploadPercent.value = 100
+  uploadMessage.value = completed.documentId != null
+    ? '分片合并成功，已进入解析'
+    : '分片合并完成'
+}
+
+function resumeUpload(session: UploadSessionView) {
+  if (uploading.value) return
+  resumeTarget.value = session
+  fileInput.value?.click()
+}
+
+async function cancelUpload(session: UploadSessionView) {
+  if (!window.confirm(`确定取消「${session.fileName}」的未完成上传吗？`)) return
+  try {
+    await abortUploadSession(session.id)
+    await loadUploadSessions()
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '取消失败'
   }
 }
 
@@ -281,6 +379,19 @@ onMounted(() => {
       <input ref="fileInput" type="file" accept=".pdf,.docx,.txt" class="hidden-input" @change="onUploadPicked" />
       <input ref="replaceInput" type="file" accept=".pdf,.docx,.txt" class="hidden-input" @change="onReplacePicked" />
     </div>
+    <div v-if="uploading" class="upload-progress">
+      <div class="upload-progress-bar"><span :style="{ width: `${uploadPercent}%` }"></span></div>
+      <span class="upload-progress-text">{{ uploadPercent }}% · {{ uploadMessage || '上传中…' }}</span>
+    </div>
+    <p v-else-if="uploadMessage" class="upload-hint">{{ uploadMessage }}</p>
+
+    <div v-if="activeSessions.length" class="resume-box">
+      <div v-for="session in activeSessions" :key="session.id" class="resume-row">
+        <span class="resume-name">{{ session.fileName }}（{{ session.percent }}%，{{ session.uploadedChunks }}/{{ session.totalChunks }} 片）</span>
+        <button class="btn btn-ghost mini" type="button" :disabled="uploading" @click="resumeUpload(session)">继续上传</button>
+        <button class="btn btn-ghost mini" type="button" :disabled="uploading" @click="cancelUpload(session)">取消</button>
+      </div>
+    </div>
   </section>
 
   <!-- 列表 -->
@@ -421,6 +532,60 @@ onMounted(() => {
 
 .hidden-input {
   display: none;
+}
+
+.upload-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.upload-progress-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-panel-hover);
+  overflow: hidden;
+}
+
+.upload-progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-indigo);
+  transition: width 0.2s ease;
+}
+
+.upload-progress-text {
+  min-width: 150px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.upload-hint {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.resume-box {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+}
+
+.resume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.resume-name {
+  flex: 1;
+  min-width: 220px;
+  font-size: 13px;
 }
 
 .cell-actions {

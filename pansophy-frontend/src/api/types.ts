@@ -137,6 +137,23 @@ export interface AiUsageAggregate {
   daily: AiUsageDaily[]
 }
 
+/** 文档分片上传会话。 */
+export interface UploadSessionView {
+  id: number
+  courseId: number
+  chapterId: number | null
+  fileName: string
+  fileSize: number
+  fileType: string
+  chunkSize: number
+  totalChunks: number
+  uploadedChunks: number
+  uploadedIndexes: number[]
+  percent: number
+  status: string
+  documentId: number | null
+}
+
 /** 系统配置视图（敏感项不回显值）。 */
 export interface ConfigView {
   configKey: string

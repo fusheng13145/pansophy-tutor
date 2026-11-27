@@ -45,6 +45,9 @@ public class DocumentService {
     /** 单文件大小上限：20MB。 */
     private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
 
+    /** 分片合并后的文件上限：200MB（分片链路专用，单次上传仍为 20MB）。 */
+    public static final long MAX_CHUNKED_FILE_SIZE = 200L * 1024 * 1024;
+
     private final DocumentMapper documentMapper;
     private final DocumentChunkMapper chunkMapper;
     private final DocumentVersionMapper versionMapper;
@@ -74,26 +77,41 @@ public class DocumentService {
         Course course = courseService.requireWritableCourse(courseId);
         Long resolvedChapterId = courseService.requireChapterInCourse(courseId, chapterId);
         byte[] content = validateAndRead(file);
+        return persistUpload(course, resolvedChapterId, content, originalFileName(file), uploaderId);
+    }
 
-        String originalName = originalFileName(file);
+    /**
+     * 分片合并后的入库入口（T6.12）：校验类型与 200MB 上限后复用单次上传的落库 / 解析编排。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public DocumentView uploadMerged(byte[] content, String originalName, Long courseId,
+                                     Long chapterId, Long uploaderId) {
+        Course course = courseService.requireWritableCourse(courseId);
+        Long resolvedChapterId = courseService.requireChapterInCourse(courseId, chapterId);
+        validateContent(content, originalName, MAX_CHUNKED_FILE_SIZE);
+        return persistUpload(course, resolvedChapterId, content, originalName, uploaderId);
+    }
+
+    private DocumentView persistUpload(Course course, Long chapterId, byte[] content,
+                                       String originalName, Long uploaderId) {
         String suffix = suffixOf(originalName);
         String objectKey = storageService.store(originalName, content);
 
         Document document = new Document();
         document.setCourseId(course.getId());
-        document.setChapterId(resolvedChapterId);
+        document.setChapterId(chapterId);
         document.setTitle(stripExtension(originalName));
         document.setFileName(originalName);
         document.setObjectKey(objectKey);
         document.setFileType(suffix.toUpperCase(Locale.ROOT));
-        document.setFileSize(file.getSize());
+        document.setFileSize((long) content.length);
         document.setVersion(1);
         document.setStatus("PENDING");
         document.setChunkCount(0);
         document.setUploaderId(uploaderId);
         documentMapper.insert(document);
 
-        insertVersion(document, originalName, objectKey, suffix, file.getSize(), uploaderId, true);
+        insertVersion(document, originalName, objectKey, suffix, (long) content.length, uploaderId, true);
 
         // 落库后同步触发引擎解析 → 向量化 → 图谱入库；状态回写与失败留痕由编排服务负责。
         ingestService.ingest(document, course, content);
@@ -246,17 +264,32 @@ public class DocumentService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "上传文件为空");
         }
         if (file.getSize() > MAX_FILE_SIZE) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件超过 20MB 上限");
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件超过 20MB 上限，请使用分片上传");
         }
         String originalName = originalFileName(file);
-        String suffix = suffixOf(originalName);
-        if (!ALLOWED_SUFFIXES.contains(suffix)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "仅支持 PDF、DOCX、TXT 格式");
-        }
+        validateFileName(originalName);
         try {
             return file.getBytes();
         } catch (IOException e) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "读取上传文件失败");
+        }
+    }
+
+    private void validateContent(byte[] content, String originalName, long maxSize) {
+        if (content == null || content.length == 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "上传文件为空");
+        }
+        if (content.length > maxSize) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "文件超过 " + (maxSize / 1024 / 1024) + "MB 上限");
+        }
+        validateFileName(originalName);
+    }
+
+    private void validateFileName(String originalName) {
+        String suffix = suffixOf(originalName);
+        if (!ALLOWED_SUFFIXES.contains(suffix)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "仅支持 PDF、DOCX、TXT 格式");
         }
     }
 

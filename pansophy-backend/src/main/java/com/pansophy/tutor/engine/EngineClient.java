@@ -32,19 +32,34 @@ import java.util.Map;
 public class EngineClient {
 
     private final RestClient restClient;
+    private final RestClient ingestRestClient;
     private final String internalKey;
 
     @Autowired
     public EngineClient(@Value("${engine.base-url:http://localhost:8001}") String baseUrl,
                         @Value("${engine.internal-key:}") String internalKey,
                         @Value("${engine.connect-timeout-ms:2000}") long connectTimeoutMs,
-                        @Value("${engine.read-timeout-ms:3000}") long readTimeoutMs) {
-        this(buildClient(baseUrl, connectTimeoutMs, readTimeoutMs), internalKey);
+                        @Value("${engine.read-timeout-ms:3000}") long readTimeoutMs,
+                        @Value("${engine.ingest-read-timeout-ms:120000}") long ingestReadTimeoutMs) {
+        this(buildClient(baseUrl, connectTimeoutMs, readTimeoutMs),
+                buildClient(baseUrl, connectTimeoutMs, ingestReadTimeoutMs), internalKey);
     }
 
-    /** 测试/扩展点构造器：直接注入已配置的 RestClient。 */
+    /** 测试/扩展点构造器：直接注入已配置的 RestClient，普通与入库共用超时。 */
     EngineClient(RestClient restClient, String internalKey) {
+        this(restClient, restClient, internalKey);
+    }
+
+    /** 测试构造器：按地址与超时构建客户端，入库沿用同一读超时。 */
+    EngineClient(String baseUrl, String internalKey, int connectTimeoutMs, int readTimeoutMs) {
+        this(buildClient(baseUrl, connectTimeoutMs, readTimeoutMs),
+                buildClient(baseUrl, connectTimeoutMs, readTimeoutMs), internalKey);
+    }
+
+    /** 测试/扩展点构造器：入库 multipart 可用独立长超时客户端。 */
+    EngineClient(RestClient restClient, RestClient ingestRestClient, String internalKey) {
         this.restClient = restClient;
+        this.ingestRestClient = ingestRestClient;
         this.internalKey = internalKey;
     }
 
@@ -107,7 +122,7 @@ public class EngineClient {
         }
         ResponseEntity<EngineEnvelope> response;
         try {
-            response = restClient.post().uri(path)
+            response = ingestRestClient.post().uri(path)
                     .headers(this::applyIdentityHeaders)
                     .contentType(MediaType.MULTIPART_FORM_DATA)
                     .body(body)

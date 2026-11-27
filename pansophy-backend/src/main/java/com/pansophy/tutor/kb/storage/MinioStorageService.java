@@ -1,6 +1,9 @@
 package com.pansophy.tutor.kb.storage;
 
+import com.pansophy.tutor.common.exception.BusinessException;
+import com.pansophy.tutor.common.exception.ErrorCode;
 import io.minio.BucketExistsArgs;
+import io.minio.GetObjectArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
@@ -44,6 +47,16 @@ public class MinioStorageService implements StorageService {
             return objectKey;
         } catch (Exception e) {
             throw new IllegalStateException("对象存储写入失败：" + objectKey, e);
+        }
+    }
+
+    @Override
+    public byte[] load(String objectKey) {
+        try {
+            return client.getObject(GetObjectArgs.builder().bucket(bucket).object(objectKey).build())
+                    .readAllBytes();
+        } catch (Exception e) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "对象不存在或不可读：" + objectKey);
         }
     }
 

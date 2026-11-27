@@ -16,6 +16,13 @@ public interface StorageService {
     String store(String originalFileName, byte[] content);
 
     /**
+     * 读取对象内容；分片合并与后续下载回溯使用。
+     *
+     * @throws com.pansophy.tutor.common.exception.BusinessException 对象不存在或不可读
+     */
+    byte[] load(String objectKey);
+
+    /**
      * 删除对象；对象不存在时视为成功。
      */
     void delete(String objectKey);

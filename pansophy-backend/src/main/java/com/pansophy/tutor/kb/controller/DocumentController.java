@@ -5,6 +5,9 @@ import com.pansophy.tutor.common.web.PageResult;
 import com.pansophy.tutor.kb.dto.DocumentUpdateRequest;
 import com.pansophy.tutor.kb.dto.DocumentVersionView;
 import com.pansophy.tutor.kb.dto.DocumentView;
+import com.pansophy.tutor.kb.dto.UploadSessionCreateRequest;
+import com.pansophy.tutor.kb.dto.UploadSessionView;
+import com.pansophy.tutor.kb.service.ChunkUploadService;
 import com.pansophy.tutor.kb.service.DocumentService;
 import com.pansophy.tutor.security.SecurityUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,9 +30,11 @@ import java.util.List;
 public class DocumentController {
 
     private final DocumentService documentService;
+    private final ChunkUploadService chunkUploadService;
 
-    public DocumentController(DocumentService documentService) {
+    public DocumentController(DocumentService documentService, ChunkUploadService chunkUploadService) {
         this.documentService = documentService;
+        this.chunkUploadService = chunkUploadService;
     }
 
     @PostMapping
@@ -38,6 +43,46 @@ public class DocumentController {
                                             @RequestParam("courseId") Long courseId,
                                             @RequestParam(value = "chapterId", required = false) Long chapterId) {
         return ApiResponse.ok(documentService.upload(file, courseId, chapterId, SecurityUtils.currentUserId()));
+    }
+
+    @PostMapping("/uploads")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<UploadSessionView> initUpload(@RequestBody UploadSessionCreateRequest request) {
+        return ApiResponse.ok(chunkUploadService.init(request, SecurityUtils.currentUserId()));
+    }
+
+    @GetMapping("/uploads")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<List<UploadSessionView>> uploadSessions(
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String status) {
+        return ApiResponse.ok(chunkUploadService.list(courseId, status, SecurityUtils.currentUserId()));
+    }
+
+    @GetMapping("/uploads/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<UploadSessionView> uploadSession(@PathVariable Long id) {
+        return ApiResponse.ok(chunkUploadService.get(id, SecurityUtils.currentUserId()));
+    }
+
+    @PostMapping("/uploads/{id}/chunks/{index}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<UploadSessionView> uploadChunk(@PathVariable Long id,
+                                                      @PathVariable Integer index,
+                                                      @RequestParam("file") MultipartFile file) {
+        return ApiResponse.ok(chunkUploadService.uploadChunk(id, index, file, SecurityUtils.currentUserId()));
+    }
+
+    @PostMapping("/uploads/{id}/complete")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<UploadSessionView> completeUpload(@PathVariable Long id) {
+        return ApiResponse.ok(chunkUploadService.complete(id, SecurityUtils.currentUserId()));
+    }
+
+    @DeleteMapping("/uploads/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
+    public ApiResponse<UploadSessionView> abortUpload(@PathVariable Long id) {
+        return ApiResponse.ok(chunkUploadService.abort(id, SecurityUtils.currentUserId()));
     }
 
     @GetMapping
