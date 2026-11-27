@@ -16,7 +16,7 @@ export default defineConfig({
     proxy: {
       // 后端控制器路径自带 /api/v1 前缀，不做 rewrite 剥离
       '/api': {
-        target: 'http://127.0.0.1:8080',
+        target: process.env.VITE_PROXY_TARGET ?? 'http://127.0.0.1:8080',
         changeOrigin: true,
       },
     },
