@@ -1,38 +1,69 @@
 package com.pansophy.tutor.admin.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pansophy.tutor.admin.dto.AiUsagePage;
 import com.pansophy.tutor.admin.dto.AiUsageSummary;
+import com.pansophy.tutor.admin.dto.LoginLogView;
+import com.pansophy.tutor.admin.dto.OperationLogView;
 import com.pansophy.tutor.admin.entity.AiCallLog;
+import com.pansophy.tutor.admin.entity.OperationLog;
 import com.pansophy.tutor.admin.mapper.AiCallLogMapper;
 import com.pansophy.tutor.admin.mapper.OperationLogMapper;
 import com.pansophy.tutor.admin.mapper.SystemConfigMapper;
+import com.pansophy.tutor.auth.entity.LoginLog;
 import com.pansophy.tutor.auth.mapper.LoginLogMapper;
+import com.pansophy.tutor.common.web.PageResult;
 import com.pansophy.tutor.engine.EngineClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import javax.sql.DataSource;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AuditQueryServiceTest {
 
+    private static final LocalDateTime FROM = LocalDateTime.of(2026, 11, 26, 0, 0);
+    private static final LocalDateTime TO = LocalDateTime.of(2026, 11, 27, 23, 59);
+
+    private OperationLogMapper operationLogMapper;
+    private LoginLogMapper loginLogMapper;
     private AiCallLogMapper aiCallLogMapper;
     private AuditQueryService service;
 
     @BeforeEach
     void setUp() {
+        registerTableInfo(OperationLog.class);
+        registerTableInfo(LoginLog.class);
+        operationLogMapper = mock(OperationLogMapper.class);
+        loginLogMapper = mock(LoginLogMapper.class);
         aiCallLogMapper = mock(AiCallLogMapper.class);
         service = new AuditQueryService(
-                mock(OperationLogMapper.class), mock(LoginLogMapper.class), aiCallLogMapper,
+                operationLogMapper, loginLogMapper, aiCallLogMapper,
                 mock(SystemConfigMapper.class), mock(DataSource.class),
                 mock(StringRedisTemplate.class), mock(EngineClient.class));
+    }
+
+    /** 桩件环境不加载 Mapper，需显式注册实体元信息，Lambda 列名解析与参数绑定才可用。 */
+    private static void registerTableInfo(Class<?> entityType) {
+        if (TableInfoHelper.getTableInfo(entityType) != null) {
+            return;
+        }
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), entityType);
     }
 
     private AiCallLog log(Integer success, Integer prompt, Integer completion) {
@@ -74,5 +105,141 @@ class AuditQueryServiceTest {
         assertEquals(0, summary.failedCalls());
         assertEquals(0, summary.totalPromptTokens());
         assertEquals(0, summary.totalCompletionTokens());
+    }
+
+    private OperationLog operationLog(long id, String action, String status) {
+        OperationLog entry = new OperationLog();
+        entry.setId(id);
+        entry.setUserId(7L);
+        entry.setUsername("teacher");
+        entry.setModule("KB");
+        entry.setAction(action);
+        entry.setStatus(status);
+        entry.setIp("127.0.0.1");
+        entry.setDurationMs(12L);
+        entry.setCreatedAt(FROM);
+        return entry;
+    }
+
+    private LoginLog loginLog(long id, String username, String status) {
+        LoginLog entry = new LoginLog();
+        entry.setId(id);
+        entry.setUserId(7L);
+        entry.setUsername(username);
+        entry.setLoginStatus(status);
+        entry.setIpAddress("127.0.0.1");
+        entry.setFailureReason("密码错误");
+        entry.setCreatedAt(TO);
+        return entry;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void operationLogsMapsRecordsAndKeepsPageMetadata() {
+        Page<OperationLog> page = new Page<>(2, 10);
+        page.setRecords(List.of(operationLog(1L, "CREATE", "SUCCESS"), operationLog(2L, "DELETE", "FAILED")));
+        page.setTotal(42L);
+        when(operationLogMapper.selectPage(any(), any())).thenReturn(page);
+
+        PageResult<OperationLogView> result = service.operationLogs(7L, "CREATE", "SUCCESS", FROM, TO, 2, 10);
+
+        assertEquals(2, result.records().size());
+        assertEquals("CREATE", result.records().get(0).action());
+        assertEquals("FAILED", result.records().get(1).status());
+        assertEquals(42L, result.total());
+        assertEquals(2, result.page());
+        assertEquals(10, result.size());
+
+        ArgumentCaptor<Page<OperationLog>> requested = ArgumentCaptor.forClass(Page.class);
+        verify(operationLogMapper).selectPage(requested.capture(), any());
+        assertEquals(2L, requested.getValue().getCurrent());
+        assertEquals(10L, requested.getValue().getSize());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void operationLogsBindAllFiltersWhenPresent() {
+        when(operationLogMapper.selectPage(any(), any())).thenReturn(new Page<OperationLog>());
+        ArgumentCaptor<LambdaQueryWrapper<OperationLog>> wrapper = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+
+        service.operationLogs(7L, "CREATE", "SUCCESS", FROM, TO, 1, 20);
+
+        verify(operationLogMapper).selectPage(any(), wrapper.capture());
+        String sql = wrapper.getValue().getTargetSql();
+        var params = wrapper.getValue().getParamNameValuePairs();
+        assertTrue(sql.contains("user_id") && sql.contains("action") && sql.contains("status"));
+        assertTrue(params.containsValue(7L));
+        assertTrue(params.containsValue("CREATE"));
+        assertTrue(params.containsValue("SUCCESS"));
+        assertTrue(params.containsValue(FROM));
+        assertTrue(params.containsValue(TO));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void operationLogsSkipBlankActionAndStatusButKeepOtherFilters() {
+        when(operationLogMapper.selectPage(any(), any())).thenReturn(new Page<OperationLog>());
+        ArgumentCaptor<LambdaQueryWrapper<OperationLog>> wrapper = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+
+        service.operationLogs(7L, "  ", "", FROM, TO, 1, 20);
+
+        verify(operationLogMapper).selectPage(any(), wrapper.capture());
+        String sql = wrapper.getValue().getTargetSql();
+        var params = wrapper.getValue().getParamNameValuePairs();
+        assertTrue(sql.contains("user_id") && sql.contains("created_at"));
+        assertFalse(sql.contains("action"));
+        assertFalse(sql.contains("status"));
+        assertTrue(params.containsValue(7L));
+        assertTrue(params.containsValue(FROM));
+        assertTrue(params.containsValue(TO));
+        assertFalse(params.containsValue(""));
+        assertFalse(params.containsValue("  "));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void loginLogsMapsRecordsAndKeepsPageMetadata() {
+        Page<LoginLog> page = new Page<>(1, 5);
+        page.setRecords(List.of(loginLog(11L, "admin", "FAILURE")));
+        page.setTotal(1L);
+        when(loginLogMapper.selectPage(any(), any())).thenReturn(page);
+        ArgumentCaptor<LambdaQueryWrapper<LoginLog>> wrapper = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+
+        PageResult<LoginLogView> result = service.loginLogs("admin", "FAILURE", FROM, TO, 1, 5);
+
+        assertEquals(1, result.records().size());
+        assertEquals("admin", result.records().get(0).username());
+        assertEquals("密码错误", result.records().get(0).failureReason());
+        assertEquals(1L, result.total());
+        assertEquals(5, result.size());
+
+        verify(loginLogMapper).selectPage(any(), wrapper.capture());
+        String sql = wrapper.getValue().getTargetSql();
+        var params = wrapper.getValue().getParamNameValuePairs();
+        assertTrue(sql.contains("username") && sql.contains("login_status"));
+        assertTrue(params.containsValue("admin"));
+        assertTrue(params.containsValue("FAILURE"));
+        assertTrue(params.containsValue(FROM));
+        assertTrue(params.containsValue(TO));
+        assertTrue(params.containsValue(FROM));
+        assertTrue(params.containsValue(TO));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void loginLogsSkipBlankFiltersAndEmptyPage() {
+        when(loginLogMapper.selectPage(any(), any())).thenReturn(new Page<LoginLog>());
+        ArgumentCaptor<LambdaQueryWrapper<LoginLog>> wrapper = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+
+        PageResult<LoginLogView> result = service.loginLogs(" ", "", null, null, 1, 10);
+
+        assertEquals(0, result.records().size());
+        assertEquals(0L, result.total());
+        verify(loginLogMapper).selectPage(any(), wrapper.capture());
+        String sql = wrapper.getValue().getTargetSql();
+        assertFalse(sql.contains("username"));
+        assertFalse(sql.contains("login_status"));
+        assertTrue(sql.contains("created_at"));
+        assertTrue(wrapper.getValue().getParamNameValuePairs().isEmpty());
     }
 }
