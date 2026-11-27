@@ -17,6 +17,9 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.io.InterruptedIOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.util.Map;
 
 /**
@@ -116,7 +119,7 @@ public class EngineClient {
         } catch (HttpClientErrorException e) {
             throw new EngineRejectedException("AI 引擎拒绝请求：" + e.getStatusCode().value(), e);
         } catch (RestClientException e) {
-            throw new EngineException("AI 引擎响应异常：" + e.getMessage(), e);
+            throw classify(e);
         }
         return unwrap(response);
     }
@@ -134,9 +137,33 @@ public class EngineClient {
         } catch (HttpClientErrorException e) {
             throw new EngineRejectedException("AI 引擎拒绝请求：" + e.getStatusCode().value(), e);
         } catch (RestClientException e) {
-            throw new EngineException("AI 引擎响应异常：" + e.getMessage(), e);
+            throw classify(e);
         }
         return unwrap(response);
+    }
+
+    /**
+     * 兜底分类：连接 / 读写超时、连接中断等 IO 类故障归为引擎不可用（503）；
+     * 响应格式不符等契约异常归为 EngineException（502）。超时中断属不可用，不伪装成契约错误。
+     */
+    private RuntimeException classify(RestClientException e) {
+        if (isIoInterruption(e)) {
+            return new EngineUnavailableException("AI 引擎连接超时或不可达", e);
+        }
+        return new EngineException("AI 引擎响应异常：" + e.getMessage(), e);
+    }
+
+    private boolean isIoInterruption(Throwable e) {
+        Throwable cause = e;
+        while (cause != null) {
+            if (cause instanceof SocketTimeoutException
+                    || cause instanceof InterruptedIOException
+                    || cause instanceof ConnectException) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+        return false;
     }
 
     private void applyIdentityHeaders(HttpHeaders headers) {

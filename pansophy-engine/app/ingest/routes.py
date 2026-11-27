@@ -30,6 +30,7 @@ async def ingest(
     course_id: int | None = Form(None),
     chapter_id: int | None = Form(None),
     chapter_ref: str | None = Form(None),
+    file_type: str | None = Form(None),
     service: IngestionService = Depends(get_ingestion_service),
 ) -> EngineResponse:
     raw = await file.read()
@@ -37,10 +38,13 @@ async def ingest(
         return EngineResponse(code=400, message="上传文件为空", mode="DEGRADED")
 
     doc_name = file.filename or "未命名"
+    # 后缀优先取后端白名单校验后透传的 file_type；filename 在非 ASCII 场景可能被
+    # multipart 编码（RFC 2047）导致后缀解析失败，仅作兜底。
+    suffix = (file_type or _suffix(doc_name)).strip().lower()
     try:
         result = service.ingest(
             doc_name,
-            _suffix(doc_name),
+            suffix,
             raw,
             course_ref=course_ref,
             course_id=course_id,

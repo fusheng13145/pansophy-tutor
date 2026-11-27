@@ -51,6 +51,7 @@ class DocumentIngestServiceTest {
         document.setCourseId(1L);
         document.setChapterId(2L);
         document.setFileName("网络.pdf");
+        document.setFileType("PDF");
         document.setStatus("PENDING");
         document.setChunkCount(0);
         return document;
@@ -118,6 +119,7 @@ class DocumentIngestServiceTest {
         Map<String, Object> form = formCaptor.getValue();
         assertEquals("CS101", form.get("course_ref"));
         assertEquals(1L, form.get("course_id"));
+        assertEquals("pdf", form.get("file_type"));
         assertEquals(2L, form.get("chapter_id"));
         assertEquals("chapter:2", form.get("chapter_ref"));
     }

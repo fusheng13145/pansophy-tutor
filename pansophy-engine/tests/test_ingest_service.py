@@ -190,3 +190,33 @@ def test_ingest_route_rejects_unsupported_type():
 
     body = resp.json()
     assert body["code"] == 400
+
+
+def test_ingest_route_prefers_explicit_file_type():
+    """显式 file_type 透传时优先采用，中文文件名不影响格式判定。"""
+    client = _client(_service(_FakeGraphService()))
+
+    resp = client.post(
+        "/api/v1/ingest",
+        files={"file": ("联调样例.txt", _txt(), "text/plain")},
+        data={"course_ref": "CS101", "file_type": "txt"},
+    )
+
+    body = resp.json()
+    assert body["code"] == 0
+    assert body["data"]["indexed"] >= 1
+
+
+def test_ingest_route_file_type_fallback_when_filename_encoded():
+    """filename 被 multipart 编码导致后缀损坏时，file_type 兜底仍可解析。"""
+    client = _client(_service(_FakeGraphService()))
+
+    resp = client.post(
+        "/api/v1/ingest",
+        files={"file": ("=?utf-8?B?Q1MxMDF?=", _txt(), "text/plain")},
+        data={"course_ref": "CS101", "file_type": "txt"},
+    )
+
+    body = resp.json()
+    assert body["code"] == 0
+    assert body["data"]["indexed"] >= 1

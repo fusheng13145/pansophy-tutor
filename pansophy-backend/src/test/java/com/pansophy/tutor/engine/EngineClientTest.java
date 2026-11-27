@@ -111,6 +111,18 @@ class EngineClientTest {
     }
 
     @Test
+    void malformedEnvelopeThrowsEngineExceptionRatherThanUnavailable() {
+        server.expect(requestTo("http://engine:8001/api/v1/rag/ping"))
+                .andRespond(withStatus(HttpStatus.OK)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .body("not a json envelope"));
+
+        assertThrows(EngineException.class,
+                () -> engineClient.get("/api/v1/rag/ping"));
+        server.verify();
+    }
+
+    @Test
     void isReachableReturnsFalseWhenEngineUnreachable() {
         EngineClient unreachable = new EngineClient("http://127.0.0.1:1", "", 500, 500);
         assertFalse(unreachable.isReachable());

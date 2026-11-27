@@ -61,6 +61,7 @@ public class DocumentIngestService {
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("course_ref", course.getCode());
         form.put("course_id", document.getCourseId());
+        form.put("file_type", document.getFileType() == null ? "" : document.getFileType().toLowerCase());
         if (document.getChapterId() != null) {
             form.put("chapter_id", document.getChapterId());
             form.put("chapter_ref", "chapter:" + document.getChapterId());
