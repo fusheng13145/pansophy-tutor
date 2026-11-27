@@ -7,6 +7,7 @@ import com.pansophy.tutor.auth.dto.UserView;
 import com.pansophy.tutor.auth.service.AuthService;
 import com.pansophy.tutor.common.ApiResponse;
 import com.pansophy.tutor.common.web.ClientInfo;
+import com.pansophy.tutor.common.web.TrustedClientIpResolver;
 import com.pansophy.tutor.security.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -25,21 +26,23 @@ public class AuthController {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final AuthService authService;
+    private final TrustedClientIpResolver clientIpResolver;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, TrustedClientIpResolver clientIpResolver) {
         this.authService = authService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request,
                                             HttpServletRequest servletRequest) {
-        return ApiResponse.ok(authService.login(request, ClientInfo.from(servletRequest)));
+        return ApiResponse.ok(authService.login(request, ClientInfo.from(servletRequest, clientIpResolver)));
     }
 
     @PostMapping("/register")
     public ApiResponse<LoginResponse> register(@Valid @RequestBody RegisterRequest request,
                                                 HttpServletRequest servletRequest) {
-        return ApiResponse.ok(authService.register(request, ClientInfo.from(servletRequest)));
+        return ApiResponse.ok(authService.register(request, ClientInfo.from(servletRequest, clientIpResolver)));
     }
 
     @PostMapping("/logout")

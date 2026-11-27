@@ -15,6 +15,7 @@ import com.pansophy.tutor.common.exception.BusinessException;
 import com.pansophy.tutor.common.exception.ErrorCode;
 import com.pansophy.tutor.common.web.ClientInfo;
 import com.pansophy.tutor.security.JwtTokenProvider;
+import com.pansophy.tutor.security.LoginThrottleGuard;
 import com.pansophy.tutor.security.Role;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,6 +42,7 @@ class AuthServiceTest {
     private LoginLogMapper loginLogMapper;
     private JwtTokenProvider tokenProvider;
     private PasswordEncoder passwordEncoder;
+    private LoginThrottleGuard loginThrottle;
     private AuthService service;
 
     @BeforeEach
@@ -49,9 +52,10 @@ class AuthServiceTest {
         loginLogMapper = mock(LoginLogMapper.class);
         tokenProvider = mock(JwtTokenProvider.class);
         passwordEncoder = mock(PasswordEncoder.class);
+        loginThrottle = mock(LoginThrottleGuard.class);
         PasswordPolicy passwordPolicy = new PasswordPolicy();
         service = new AuthService(userMapper, sessionMapper, loginLogMapper,
-                tokenProvider, passwordEncoder, passwordPolicy);
+                tokenProvider, passwordEncoder, passwordPolicy, loginThrottle);
 
         when(tokenProvider.generateJti()).thenReturn("jti-1");
         when(tokenProvider.createToken(any(), any(), eq("jti-1"))).thenReturn("tok-1");
@@ -80,6 +84,38 @@ class AuthServiceTest {
         ArgumentCaptor<LoginLog> logCaptor = ArgumentCaptor.forClass(LoginLog.class);
         verify(loginLogMapper).insert(logCaptor.capture());
         assertEquals("SUCCESS", logCaptor.getValue().getLoginStatus());
+        // 成功登录必须清零该 (IP, 账户) 的失败计数，避免历史失败拖累正常用户
+        verify(loginThrottle).clearFailures(CLIENT, "admin");
+    }
+
+    @Test
+    void throttledPairIsRejectedBeforeQueryingUser() {
+        doThrow(new BusinessException(ErrorCode.TOO_MANY_REQUESTS, "登录尝试过于频繁，请 15 分钟后再试"))
+                .when(loginThrottle).assertNotThrottled(any(), any());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.login(new LoginRequest("admin", "123456"), CLIENT));
+
+        assertEquals(ErrorCode.TOO_MANY_REQUESTS, ex.getCode());
+        verify(userMapper, never()).selectOne(any());
+        verify(passwordEncoder, never()).matches(any(), any());
+        verify(loginLogMapper, never()).insert(any(LoginLog.class));
+    }
+
+    @Test
+    void failureReachingThresholdReturns429InsteadOfGenericCredentialError() {
+        when(userMapper.selectOne(any())).thenReturn(activeUser());
+        when(passwordEncoder.matches("bad", "hash")).thenReturn(false);
+        when(loginThrottle.recordFailure(CLIENT, "admin")).thenReturn(true);
+        when(loginThrottle.throttleMessage()).thenReturn("登录尝试过于频繁，请 15 分钟后再试");
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.login(new LoginRequest("admin", "bad"), CLIENT));
+
+        assertEquals(ErrorCode.TOO_MANY_REQUESTS, ex.getCode());
+        // 失败仍要留痕，随后才拒绝
+        verify(loginLogMapper).insert(any(LoginLog.class));
+        verify(sessionMapper, never()).insert(any(UserSession.class));
     }
 
     @Test

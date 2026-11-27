@@ -39,6 +39,23 @@ app:
   storage:
     provider: ${APP_STORAGE_PROVIDER:local}
     local-dir: ${APP_STORAGE_LOCAL_DIR:./data/uploads}
+  security:
+    # 生产置于可信反代之后才置 true（反代需以覆写语义设置 X-Real-IP）；
+    # 直连 / 本地开发保持 false，否则限流、失败节流与审计 IP 均可被客户端伪造头污染
+    trust-proxy-header: ${APP_TRUST_PROXY_HEADER:false}
+  ratelimit:
+    # 敏感端点按 IP 的固定窗口限流（T6.18：登录 / 注册；AI 与上传归 T6.19）
+    enabled: ${APP_RATELIMIT_ENABLED:true}
+    login:
+      limit: ${APP_RATELIMIT_LOGIN_LIMIT:10}
+      window-seconds: ${APP_RATELIMIT_LOGIN_WINDOW_SECONDS:60}
+    register:
+      limit: ${APP_RATELIMIT_REGISTER_LIMIT:20}
+      window-seconds: ${APP_RATELIMIT_REGISTER_WINDOW_SECONDS:3600}
+  login-throttle:
+    # 登录失败节流：窗口内失败达阈值即拒绝该 (IP, 账户) 组合，窗口到期自动解锁
+    max-failures: ${APP_LOGIN_MAX_FAILURES:5}
+    window-seconds: ${APP_LOGIN_FAIL_WINDOW_SECONDS:900}
 
 springdoc:
   swagger-ui:

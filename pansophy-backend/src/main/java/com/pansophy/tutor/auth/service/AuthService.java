@@ -18,6 +18,7 @@ import com.pansophy.tutor.common.exception.BusinessException;
 import com.pansophy.tutor.common.exception.ErrorCode;
 import com.pansophy.tutor.common.web.ClientInfo;
 import com.pansophy.tutor.security.JwtTokenProvider;
+import com.pansophy.tutor.security.LoginThrottleGuard;
 import com.pansophy.tutor.security.Role;
 import io.jsonwebtoken.Claims;
 import org.slf4j.Logger;
@@ -42,25 +43,36 @@ public class AuthService {
     private final JwtTokenProvider tokenProvider;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
+    private final LoginThrottleGuard loginThrottle;
 
     public AuthService(UserMapper userMapper, UserSessionMapper sessionMapper,
                        LoginLogMapper loginLogMapper, JwtTokenProvider tokenProvider,
-                       PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy) {
+                       PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy,
+                       LoginThrottleGuard loginThrottle) {
         this.userMapper = userMapper;
         this.sessionMapper = sessionMapper;
         this.loginLogMapper = loginLogMapper;
         this.tokenProvider = tokenProvider;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
+        this.loginThrottle = loginThrottle;
     }
 
+    /**
+     * 登录：先做 (IP, 账户) 节流前置校验，再查用户与校验密码。
+     *
+     * <p>节流放在查库之前，既省掉被爆破时的数据库压力，也避免"用户不存在"这一分支成为免计数通道。</p>
+     */
     public LoginResponse login(LoginRequest request, ClientInfo client) {
         String username = request.username().trim();
+        loginThrottle.assertNotThrottled(client, username);
+
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
                 .eq(User::getUsername, username));
 
         if (user == null) {
             saveLog(null, username, LoginStatus.FAILURE, client, "用户不存在");
+            recordFailureOrReject(client, username, null);
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
         if (!UserStatus.ACTIVE.name().equals(user.getStatus())) {
@@ -69,12 +81,27 @@ public class AuthService {
         }
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             saveLog(user.getId(), user.getUsername(), LoginStatus.FAILURE, client, "密码错误");
+            recordFailureOrReject(client, username, user);
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
         }
 
+        loginThrottle.clearFailures(client, username);
         LoginResponse response = issueSession(user, client);
         saveLog(user.getId(), user.getUsername(), LoginStatus.SUCCESS, client, null);
         return response;
+    }
+
+    /**
+     * 记一次失败；本次失败刚好达到阈值时直接抛 429，让调用方感知"已被限流"而非继续返回泛化的凭据错误。
+     *
+     * @param user 命中的用户，可为 null（用户不存在场景），仅用于日志排查
+     */
+    private void recordFailureOrReject(ClientInfo client, String username, User user) {
+        boolean reached = loginThrottle.recordFailure(client, username);
+        if (reached) {
+            log.warn("登录失败次数达阈值，触发限流：account={} userExists={}", username, user != null);
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, loginThrottle.throttleMessage());
+        }
     }
 
     /** 自助注册：强制学生角色，注册成功后直接建立会话。 */

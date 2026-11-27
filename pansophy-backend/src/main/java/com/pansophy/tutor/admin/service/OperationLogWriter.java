@@ -2,6 +2,7 @@ package com.pansophy.tutor.admin.service;
 
 import com.pansophy.tutor.admin.entity.OperationLog;
 import com.pansophy.tutor.admin.mapper.OperationLogMapper;
+import com.pansophy.tutor.common.web.TrustedClientIpResolver;
 import com.pansophy.tutor.security.CurrentUser;
 import com.pansophy.tutor.security.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,9 +26,12 @@ public class OperationLogWriter {
     private static final int MAX_PARAMS_LENGTH = 1000;
 
     private final OperationLogMapper operationLogMapper;
+    private final TrustedClientIpResolver clientIpResolver;
 
-    public OperationLogWriter(OperationLogMapper operationLogMapper) {
+    public OperationLogWriter(OperationLogMapper operationLogMapper,
+                              TrustedClientIpResolver clientIpResolver) {
         this.operationLogMapper = operationLogMapper;
+        this.clientIpResolver = clientIpResolver;
     }
 
     /**
@@ -79,13 +83,8 @@ public class OperationLogWriter {
             var attributes = RequestContextHolder.getRequestAttributes();
             if (attributes instanceof ServletRequestAttributes servletAttributes) {
                 HttpServletRequest request = servletAttributes.getRequest();
-                String ip = request.getHeader("X-Forwarded-For");
-                if (ip == null || ip.isBlank()) {
-                    ip = request.getRemoteAddr();
-                } else {
-                    ip = ip.split(",")[0].trim();
-                }
-                entry.setIp(ip);
+                // 与登录节流、限流同源：直连形态下不信任 X-Forwarded-For，避免审计 IP 被客户端伪造
+                entry.setIp(clientIpResolver.resolve(request));
                 entry.setUserAgent(request.getHeader("User-Agent"));
             }
         } catch (RuntimeException ignored) {
