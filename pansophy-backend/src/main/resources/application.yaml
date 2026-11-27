@@ -38,9 +38,10 @@ engine:
   internal-key: ${ENGINE_INTERNAL_KEY:}
   connect-timeout-ms: ${ENGINE_CONNECT_TIMEOUT_MS:2000}
   # 云端模型生成需 5~15s，读超时必须放宽；3s 在 API 通道下同样会误判为超时
-  read-timeout-ms: ${ENGINE_READ_TIMEOUT_MS:60000}
-  # 文档解析 / 向量化 / 图谱抽取为同步长任务，单独放宽读超时，避免大文件入库被 3s 截断
-  ingest-read-timeout-ms: ${ENGINE_INGEST_READ_TIMEOUT_MS:120000}
+  # 云端 / 本机 Ollama 生成均可能较慢，读超时需覆盖首字延迟与长答案；默认 120s
+  read-timeout-ms: ${ENGINE_READ_TIMEOUT_MS:120000}
+  # 文档解析 / 向量化 / 图谱抽取为同步长任务，本机降级时更慢，单独放宽到 300s
+  ingest-read-timeout-ms: ${ENGINE_INGEST_READ_TIMEOUT_MS:300000}
 
 app:
   jwt:

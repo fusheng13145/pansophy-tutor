@@ -19,18 +19,23 @@ logger = logging.getLogger('pansophy.engine')
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """启动即校验云端模型配置：缺失只告警不阻断启动，问答 / 入库按不可用返回。"""
-    missing = settings.missing_model_config()
-    if missing:
+    """启动即校验模型通道：主 / 备至少一条可用即可；不可用只告警不阻断启动。"""
+    status = settings.model_config_status()
+    if not status['ok']:
         logger.error(
-            '云端模型 API 配置缺失：%s；问答与入库将按不可用降级，请在 pansophy-engine/.env 补齐后重启引擎',
-            '、'.join(missing),
+            '模型通道均不可用（云端缺失：%s；Ollama 缺失：%s）；问答与入库将按不可用降级',
+            '、'.join(status['primary']['missing']) or '无',
+            '、'.join(status['fallback']['missing']) or '无',
         )
     else:
         logger.info(
-            '云端模型 API 配置已就绪：llm=%s embedding=%s',
+            '模型通道就绪：active=%s；云端 llm=%s embedding=%s；Ollama 降级=%s（llm=%s embedding=%s）',
+            status['active'],
             settings.llm_model,
             settings.embedding_model,
+            status['fallback']['enabled'],
+            settings.ollama_llm_model,
+            settings.ollama_embedding_model,
         )
     yield
 
@@ -75,11 +80,11 @@ async def unavailable_handler(request: Request, exc: Exception):
 
 @app.get('/health')
 async def health():
-    missing = settings.missing_model_config()
+    status = settings.model_config_status()
     return {
         'status': 'UP',
         'port': settings.engine_port,
-        'model_config': {'ok': not missing, 'missing': missing},
+        'model_config': status,
     }
 
 

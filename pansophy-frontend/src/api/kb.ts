@@ -9,11 +9,11 @@ import type {
 } from './types'
 
 const TIMEOUTS = {
-  /** 单文件上传会同步触发解析入库，后端入库读超时 120s。 */
-  ingest: 180000,
-  /** 单片上传（≤10MB）与合并请求：合并后同样同步触发入库。 */
-  chunk: 60000,
-  complete: 180000,
+  /** 单文件上传会同步触发解析入库，后端入库读超时 300s（本机 Ollama 更慢）。 */
+  ingest: 360000,
+  /** 单片上传（≤10MB）只落对象存储，不触发解析。 */
+  chunk: 90000,
+  complete: 360000,
 }
 
 export interface DocumentQuery {

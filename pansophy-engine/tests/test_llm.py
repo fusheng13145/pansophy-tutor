@@ -63,8 +63,9 @@ def test_upstream_402_reports_balance(monkeypatch):
 
 
 def test_missing_key_is_reported_by_name(monkeypatch):
-    """密钥为空时构建客户端应直接报出缺失变量名（固定空值，不依赖本机 .env 实际内容）。"""
+    """密钥为空且关闭 Ollama 降级时，构建应直接报出缺失变量名（不依赖本机 .env）。"""
     monkeypatch.setattr(llm_module.settings, "llm_api_key", "")
+    monkeypatch.setattr(llm_module.settings, "model_fallback_enabled", False)
     with pytest.raises(LlmUnavailableError) as exc:
         build_llm_client()
     assert "LLM_API_KEY" in str(exc.value)

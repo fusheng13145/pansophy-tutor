@@ -14,7 +14,7 @@
 | 缓存 / 会话 / 限流 | Redis（JWT 会话、登录失败节流、固定窗口限流，异常时进程内兜底） |
 | 对象存储 | MinIO（`APP_STORAGE_PROVIDER=minio`）/ 本地目录（默认 `local`） |
 | 向量 / 关键词索引 | 进程内索引（numpy 向量路 + BM25 关键词路 + RRF 融合）；独立向量库为演进项 |
-| 大模型 / 嵌入 | 云端 OpenAI 兼容 API（对话与嵌入各一套端点与密钥；**不部署本地模型**） |
+| 大模型 / 嵌入 | 默认云端 OpenAI 兼容 API，云端不可用时降级本机 Ollama（`qwen2.5:7b-instruct` + `bge-m3`，同样走 OpenAI 兼容端点） |
 
 ## 目录结构
 
@@ -48,18 +48,24 @@ pansophy-tutor/
 
 1. 分别复制两份模板并填写：根 `.env.example` → `.env`，`pansophy-engine/.env.example` → `pansophy-engine/.env`
    - 根 `.env` 至少填 `SPRING_DATASOURCE_PASSWORD` 与 ≥32 字节的 `APP_JWT_SECRET`；
-   - 引擎 `.env` 填 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` 与 `EMBEDDING_API_KEY` / `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL`；
-     缺任意一项时 `/health.model_config` 会列出缺失项，问答与入库按不可用返回（不伪装成功）。
-2. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`（也可本机直装 MySQL / Redis / MinIO / Neo4j，端口见上表）
-3. 后端：`cd pansophy-backend && mvn spring-boot:run`；文档对象存储由 `APP_STORAGE_PROVIDER` 选择（`local` 默认落 `data/uploads`，`minio` 需填 `MINIO_*` 凭据）
-4. 引擎：`cd pansophy-engine && .venv\Scripts\python.exe -m uvicorn app.main:app --port 8001`（Linux/macOS 用 `.venv/bin/python`）
-5. 前端：`cd pansophy-frontend && npm run dev`（开发态 `/api` 由 Vite 代理到 `127.0.0.1:8080`）
+   - 引擎 `.env` 填云端 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` 与 `EMBEDDING_API_KEY` / `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL`；云端项缺失时自动走 Ollama 降级通道，两条通道均不可用时 `/health.model_config` 会列出缺失项，问答与入库按不可用返回（不伪装成功）。
+2. 安装并启动 Ollama（默认 `127.0.0.1:11434`），拉取降级模型：
+   ```powershell
+   ollama pull qwen2.5:7b-instruct
+   ollama pull bge-m3
+   ```
+3. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`（也可本机直装 MySQL / Redis / MinIO / Neo4j，端口见上表）
+4. 后端：`cd pansophy-backend && mvn spring-boot:run`；文档对象存储由 `APP_STORAGE_PROVIDER` 选择（`local` 默认落 `data/uploads`，`minio` 需填 `MINIO_*` 凭据）
+5. 引擎：`cd pansophy-engine && .venv\Scripts\python.exe -m uvicorn app.main:app --port 8001`（Linux/macOS 用 `.venv/bin/python`）
+6. 前端：`cd pansophy-frontend && npm run dev`（开发态 `/api` 由 Vite 代理到 `127.0.0.1:8080`）
 
 ## 模型与外部依赖
 
-- 对话与嵌入都走云端 OpenAI 兼容 API，可分别指向不同服务商；引擎不加载本地权重，`ollama` / `sentence-transformers` 等本地推理依赖已移除。
-- 上游 401/402/429 会翻译为可操作原因（鉴权失败 / 余额不足或配额耗尽 / 限流）；余额不足时问答返回 `503 + UNAVAILABLE`，入库文档置 `FAILED`，不返回伪装答案。
-- 无真实 Key 时可用本地 mock（OpenAI 兼容 `/v1/embeddings`、`/v1/chat/completions`）验证链路：把引擎的 `LLM_BASE_URL` / `EMBEDDING_BASE_URL` 指向 mock 地址即可，检索、图谱与问答编排逻辑不变。
+- 默认走云端 OpenAI 兼容 API（对话与嵌入各一套端点与密钥）；云端网络失败、401/402/429 或 5xx 时自动降级到本机 Ollama，仍使用 OpenAI 兼容协议，引擎不依赖 Ollama 私有 SDK。
+- 本机降级固定两个模型：`qwen2.5:7b-instruct` 负责对话 / 抽取，`bge-m3` 负责 1024 维嵌入；两者能力不可互换，不能把对话模型当嵌入模型用。
+- 云端与本地嵌入模型都必须是 1024 维；维度不一致会在启动 / 调用时显式报错，禁止混维索引。
+- 上游 401/402/429 会翻译为可操作原因；云端与 Ollama 都不可用时问答返回 `503 + UNAVAILABLE`，入库文档置 `FAILED`，不返回伪装答案。
+- 无真实云端 Key 时，将 `LLM_*` / `EMBEDDING_*` 的 Key 留空（或删除对应配置），保留 `MODEL_FALLBACK_ENABLED=true` 即可只走 Ollama；两条通道都不可用时 `/health.model_config` 会列出缺失项。
 
 ## 上传规格与安全
 
