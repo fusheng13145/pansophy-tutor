@@ -47,7 +47,7 @@ pansophy-tutor/
 
 1. 分别复制两份模板并填写：根 `.env.example` → `.env`，`pansophy-engine/.env.example` → `pansophy-engine/.env`
 2. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`（Docker 暂不使用时可本机直装 MySQL / Redis / MinIO）
-3. 后端：见 `pansophy-backend/`，`mvn spring-boot:run`
+3. 后端：见 `pansophy-backend/`，`mvn spring-boot:run`；文档对象存储由 `APP_STORAGE_PROVIDER` 选择（`local` 默认落 `data/uploads`，`minio` 落对象存储并需填 `MINIO_*` 凭据）
 4. 引擎：见 `pansophy-engine/`，`uvicorn app.main:app --reload --port 8001`
 5. 前端：见 `pansophy-frontend/`，`npm run dev`
 
