@@ -2,13 +2,17 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   fetchAiUsage,
+  fetchAiUsageAggregate,
+  fetchAuditSummary,
   fetchConfigs,
   fetchHealth,
   fetchLoginLogs,
   fetchOperationLogs,
 } from '@/api/admin'
 import type {
+  AiUsageAggregate,
   AiUsagePage,
+  AuditSummary,
   ConfigView,
   HealthView,
   LoginLogView,
@@ -18,6 +22,8 @@ import type {
 import { ACTION_TEXT, AI_SCENE_TEXT, labelOf, toneOf } from '@/admin/labels'
 import { groupConfigs } from '@/admin/configGroups'
 import { formatDurationMs } from '@/utils/format'
+import UsageTrendChart from '@/components/UsageTrendChart.vue'
+import AuditKpiCards from '@/components/AuditKpiCards.vue'
 
 const PAGE_SIZE = 20
 
@@ -37,6 +43,8 @@ const health = ref<HealthView | null>(null)
 const opLogs = ref<PageResult<OperationLogView> | null>(null)
 const loginLogs = ref<PageResult<LoginLogView> | null>(null)
 const aiUsage = ref<AiUsagePage | null>(null)
+const aiAggregate = ref<AiUsageAggregate | null>(null)
+const summary = ref<AuditSummary | null>(null)
 const configs = ref<ConfigView[]>([])
 const configGroups = computed(() => groupConfigs(configs.value))
 const error = ref('')
@@ -91,14 +99,26 @@ async function loadLogin() {
 }
 
 async function loadAi() {
-  aiUsage.value = (await fetchAiUsage({
-    page: aiPage.value,
-    size: PAGE_SIZE,
+  const filters = {
     courseId: parseId(aiQuery.courseId),
     scene: aiQuery.scene || undefined,
     from: aiQuery.from || undefined,
     to: aiQuery.to || undefined,
-  })).data
+  }
+  const [usage, aggregate] = await Promise.all([
+    fetchAiUsage({ ...filters, page: aiPage.value, size: PAGE_SIZE }),
+    fetchAiUsageAggregate(filters),
+  ])
+  aiUsage.value = usage.data
+  aiAggregate.value = aggregate.data
+}
+
+async function loadSummary() {
+  try {
+    summary.value = (await fetchAuditSummary()).data
+  } catch {
+    // KPI 是辅助视图，失败时保留明细可用性，不覆盖页面错误。
+  }
 }
 
 async function loadConfigs() {
@@ -127,6 +147,7 @@ function switchTab(tab: TabKey) {
 }
 
 function reloadCurrent() {
+  void loadSummary()
   void load(activeTab.value)
 }
 
@@ -154,6 +175,7 @@ const aiTotal = computed(() => aiUsage.value?.page.total ?? 0)
 
 onMounted(() => {
   loaded.add('health')
+  void loadSummary()
   void loadHealth().catch((e) => {
     error.value = e instanceof Error ? e.message : '加载失败'
   })
@@ -193,6 +215,7 @@ onMounted(() => {
   <!-- 操作日志 -->
   <section v-if="activeTab === 'operation'" class="panel">
     <h2 class="panel-title">操作日志</h2>
+    <AuditKpiCards :kpi="summary?.operations ?? null" />
     <div class="filter-row">
       <input
         v-model="opQuery.userId"
@@ -259,6 +282,7 @@ onMounted(() => {
   <!-- 登录日志 -->
   <section v-if="activeTab === 'login'" class="panel">
     <h2 class="panel-title">登录日志</h2>
+    <AuditKpiCards :kpi="summary?.logins ?? null" />
     <div class="filter-row">
       <input v-model="loginQuery.username" class="filter-input" type="text" placeholder="账号" @change="applyFilter('login')" />
       <select v-model="loginQuery.status" class="filter-select" @change="applyFilter('login')">
@@ -303,15 +327,8 @@ onMounted(() => {
   <!-- AI 用量 -->
   <section v-if="activeTab === 'ai'" class="panel">
     <h2 class="panel-title">AI 用量汇总</h2>
+    <AuditKpiCards :kpi="summary?.aiCalls ?? null" />
     <div class="card-grid">
-      <div class="placeholder-card">
-        <span class="placeholder-hint">总调用</span>
-        <strong>{{ aiUsage?.summary.totalCalls ?? 0 }}</strong>
-      </div>
-      <div class="placeholder-card">
-        <span class="placeholder-hint">成功 / 失败</span>
-        <strong>{{ aiUsage?.summary.successCalls ?? 0 }} / {{ aiUsage?.summary.failedCalls ?? 0 }}</strong>
-      </div>
       <div class="placeholder-card">
         <span class="placeholder-hint">输入 token</span>
         <strong>{{ aiUsage?.summary.totalPromptTokens ?? 0 }}</strong>
@@ -342,6 +359,61 @@ onMounted(() => {
       <button class="btn btn-ghost" type="button" @click="reloadCurrent">刷新</button>
     </div>
 
+    <div v-if="aiAggregate?.daily.length" class="aggregate-block">
+      <h3 class="aggregate-title">按日趋势</h3>
+      <UsageTrendChart :daily="aiAggregate.daily" />
+    </div>
+
+    <div class="aggregate-grid">
+      <div class="aggregate-block">
+        <h3 class="aggregate-title">按课程</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>课程</th>
+              <th>调用</th>
+              <th>成功 / 失败</th>
+              <th>输入 / 输出 token</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in aiAggregate?.byCourse ?? []" :key="row.key">
+              <td>{{ row.label }}</td>
+              <td>{{ row.calls }}</td>
+              <td>{{ row.successCalls }} / {{ row.failedCalls }}</td>
+              <td>{{ row.promptTokens }} / {{ row.completionTokens }}</td>
+            </tr>
+            <tr v-if="!(aiAggregate?.byCourse.length)">
+              <td colspan="4" class="empty">暂无调用</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="aggregate-block">
+        <h3 class="aggregate-title">按场景</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>场景</th>
+              <th>调用</th>
+              <th>成功 / 失败</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in aiAggregate?.byScene ?? []" :key="row.key">
+              <td>{{ labelOf(AI_SCENE_TEXT, row.key) }}</td>
+              <td>{{ row.calls }}</td>
+              <td>{{ row.successCalls }} / {{ row.failedCalls }}</td>
+            </tr>
+            <tr v-if="!(aiAggregate?.byScene.length)">
+              <td colspan="3" class="empty">暂无调用</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h3 class="aggregate-title">调用明细</h3>
     <table class="data-table usage-table">
       <thead>
         <tr>
@@ -505,6 +577,35 @@ onMounted(() => {
 .dep-name {
   font-size: 15px;
   font-weight: 500;
+}
+
+.aggregate-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-16);
+  margin-top: var(--spacing-16);
+}
+
+.aggregate-block {
+  min-width: 0;
+  margin-top: var(--spacing-16);
+}
+
+.aggregate-grid .aggregate-block {
+  margin-top: 0;
+}
+
+.aggregate-title {
+  margin: 0 0 var(--spacing-8);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .aggregate-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .config-group + .config-group {

@@ -92,6 +92,51 @@ export interface AiUsagePage {
   summary: AiUsageSummary
 }
 
+/** 审计 KPI：总量、成功 / 失败、成功率与今日 / 近 7 天。 */
+export interface AuditKpi {
+  total: number
+  success: number
+  failed: number
+  successRate: number
+  today: number
+  last7Days: number
+}
+
+/** 审计概览：操作、登录、AI 三组 KPI。 */
+export interface AuditSummary {
+  operations: AuditKpi
+  logins: AuditKpi
+  aiCalls: AuditKpi
+}
+
+/** AI 用量聚合行。 */
+export interface AiUsageBucket {
+  key: string
+  label: string
+  calls: number
+  successCalls: number
+  failedCalls: number
+  promptTokens: number
+  completionTokens: number
+}
+
+/** AI 调用按日趋势。 */
+export interface AiUsageDaily {
+  date: string
+  calls: number
+  successCalls: number
+  failedCalls: number
+  promptTokens: number
+  completionTokens: number
+}
+
+/** AI 用量聚合视图。 */
+export interface AiUsageAggregate {
+  byCourse: AiUsageBucket[]
+  byScene: AiUsageBucket[]
+  daily: AiUsageDaily[]
+}
+
 /** 系统配置视图（敏感项不回显值）。 */
 export interface ConfigView {
   configKey: string

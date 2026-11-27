@@ -1,7 +1,9 @@
 import request from './request'
 import type {
+  AiUsageAggregate,
   AiUsagePage,
   ApiResponse,
+  AuditSummary,
   ConfigView,
   HealthView,
   LoginLogView,
@@ -38,6 +40,17 @@ export function fetchLoginLogs(params: LogQuery) {
 
 export function fetchAiUsage(params: LogQuery) {
   return request.get<unknown, ApiResponse<AiUsagePage>>('/admin/audit/ai-usage', { params })
+}
+
+export function fetchAiUsageAggregate(params: Omit<LogQuery, 'page' | 'size'>) {
+  return request.get<unknown, ApiResponse<AiUsageAggregate>>(
+    '/admin/audit/ai-usage/aggregate',
+    { params },
+  )
+}
+
+export function fetchAuditSummary() {
+  return request.get<unknown, ApiResponse<AuditSummary>>('/admin/audit/summary')
 }
 
 export function fetchConfigs() {

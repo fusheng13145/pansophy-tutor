@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pansophy.tutor.admin.dto.AiUsageAggregate;
 import com.pansophy.tutor.admin.dto.AiUsagePage;
 import com.pansophy.tutor.admin.dto.AiUsageSummary;
+import com.pansophy.tutor.admin.dto.AuditSummary;
 import com.pansophy.tutor.admin.dto.ConfigView;
 import com.pansophy.tutor.admin.dto.LoginLogView;
 import com.pansophy.tutor.admin.dto.OperationLogView;
@@ -18,6 +20,8 @@ import com.pansophy.tutor.admin.mapper.SystemConfigMapper;
 import com.pansophy.tutor.auth.entity.LoginLog;
 import com.pansophy.tutor.auth.mapper.LoginLogMapper;
 import com.pansophy.tutor.common.web.PageResult;
+import com.pansophy.tutor.course.entity.Course;
+import com.pansophy.tutor.course.mapper.CourseMapper;
 import com.pansophy.tutor.engine.EngineClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +51,7 @@ class AuditQueryServiceTest {
     private LoginLogMapper loginLogMapper;
     private AiCallLogMapper aiCallLogMapper;
     private SystemConfigMapper systemConfigMapper;
+    private CourseMapper courseMapper;
     private AuditQueryService service;
 
     @BeforeEach
@@ -58,9 +63,10 @@ class AuditQueryServiceTest {
         loginLogMapper = mock(LoginLogMapper.class);
         aiCallLogMapper = mock(AiCallLogMapper.class);
         systemConfigMapper = mock(SystemConfigMapper.class);
+        courseMapper = mock(CourseMapper.class);
         service = new AuditQueryService(
                 operationLogMapper, loginLogMapper, aiCallLogMapper,
-                systemConfigMapper, mock(DataSource.class),
+                systemConfigMapper, courseMapper, mock(DataSource.class),
                 mock(StringRedisTemplate.class), mock(EngineClient.class));
     }
 
@@ -144,6 +150,70 @@ class AuditQueryServiceTest {
         assertEquals(0, summary.failedCalls());
         assertEquals(0, summary.totalPromptTokens());
         assertEquals(0, summary.totalCompletionTokens());
+    }
+
+    @Test
+    void summaryReportsTotalsSuccessRateTodayAndLastSevenDays() {
+        when(operationLogMapper.selectCount(any())).thenReturn(10L, 6L, 4L, 9L);
+        when(loginLogMapper.selectCount(any())).thenReturn(5L, 4L, 2L, 3L);
+        when(aiCallLogMapper.selectCount(any())).thenReturn(8L, 6L, 1L, 7L);
+
+        AuditSummary summary = service.summary();
+
+        assertEquals(10, summary.operations().total());
+        assertEquals(6, summary.operations().success());
+        assertEquals(4, summary.operations().failed());
+        assertEquals(60.0, summary.operations().successRate());
+        assertEquals(4, summary.operations().today());
+        assertEquals(9, summary.operations().last7Days());
+        assertEquals(80.0, summary.logins().successRate());
+        assertEquals(75.0, summary.aiCalls().successRate());
+    }
+
+    @Test
+    void aiUsageAggregateGroupsByCourseSceneAndDateWithNames() {
+        AiCallLog first = log(1, 10, 5);
+        first.setCourseId(1L);
+        first.setScene("QA_ASK");
+        first.setCreatedAt(LocalDateTime.of(2026, 11, 26, 10, 0));
+        AiCallLog second = log(0, null, null);
+        second.setCourseId(1L);
+        second.setScene("QA_CONTINUE");
+        second.setCreatedAt(LocalDateTime.of(2026, 11, 27, 9, 0));
+        AiCallLog third = log(1, 3, 1);
+        third.setScene("QA_ASK");
+        third.setCreatedAt(LocalDateTime.of(2026, 11, 27, 10, 0));
+        Course course = new Course();
+        course.setId(1L);
+        course.setName("计算机网络");
+
+        when(aiCallLogMapper.selectList(any())).thenReturn(List.of(first, second, third));
+        when(courseMapper.selectList(any())).thenReturn(List.of(course));
+
+        AiUsageAggregate aggregate = service.aiUsageAggregate(null, null, null, null);
+
+        assertEquals(2, aggregate.byCourse().size());
+        assertEquals("1", aggregate.byCourse().get(0).key());
+        assertEquals("计算机网络", aggregate.byCourse().get(0).label());
+        assertEquals(2, aggregate.byCourse().get(0).calls());
+        assertEquals("general", aggregate.byCourse().get(1).key());
+        assertEquals("通识问答", aggregate.byCourse().get(1).label());
+        assertEquals("QA_ASK", aggregate.byScene().get(0).key());
+        assertEquals(2, aggregate.byScene().get(0).calls());
+        assertEquals(2, aggregate.daily().size());
+        assertEquals(1, aggregate.daily().get(0).calls());
+        assertEquals(2, aggregate.daily().get(1).calls());
+    }
+
+    @Test
+    void aiUsageAggregateEmptyDatasetReturnsNoRows() {
+        when(aiCallLogMapper.selectList(any())).thenReturn(List.of());
+
+        AiUsageAggregate aggregate = service.aiUsageAggregate(null, null, null, null);
+
+        assertTrue(aggregate.byCourse().isEmpty());
+        assertTrue(aggregate.byScene().isEmpty());
+        assertTrue(aggregate.daily().isEmpty());
     }
 
     private OperationLog operationLog(long id, String action, String status) {

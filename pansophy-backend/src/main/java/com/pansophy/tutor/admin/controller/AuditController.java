@@ -1,6 +1,8 @@
 package com.pansophy.tutor.admin.controller;
 
+import com.pansophy.tutor.admin.dto.AiUsageAggregate;
 import com.pansophy.tutor.admin.dto.AiUsagePage;
+import com.pansophy.tutor.admin.dto.AuditSummary;
 import com.pansophy.tutor.admin.dto.ConfigView;
 import com.pansophy.tutor.admin.dto.HealthView;
 import com.pansophy.tutor.admin.dto.LoginLogView;
@@ -63,6 +65,20 @@ public class AuditController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(auditQueryService.aiUsage(userId, courseId, scene, from, to, page, size));
+    }
+
+    @GetMapping("/ai-usage/aggregate")
+    public ApiResponse<AiUsageAggregate> aiUsageAggregate(
+            @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String scene,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
+        return ApiResponse.ok(auditQueryService.aiUsageAggregate(courseId, scene, from, to));
+    }
+
+    @GetMapping("/summary")
+    public ApiResponse<AuditSummary> summary() {
+        return ApiResponse.ok(auditQueryService.summary());
     }
 
     @GetMapping("/configs")

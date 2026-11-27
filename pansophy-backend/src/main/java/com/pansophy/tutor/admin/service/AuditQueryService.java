@@ -2,9 +2,14 @@ package com.pansophy.tutor.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pansophy.tutor.admin.dto.AiUsageAggregate;
+import com.pansophy.tutor.admin.dto.AiUsageBucket;
+import com.pansophy.tutor.admin.dto.AiUsageDaily;
 import com.pansophy.tutor.admin.dto.AiUsagePage;
 import com.pansophy.tutor.admin.dto.AiUsageSummary;
 import com.pansophy.tutor.admin.dto.AiUsageView;
+import com.pansophy.tutor.admin.dto.AuditKpi;
+import com.pansophy.tutor.admin.dto.AuditSummary;
 import com.pansophy.tutor.admin.dto.ConfigView;
 import com.pansophy.tutor.admin.dto.HealthView;
 import com.pansophy.tutor.admin.dto.LoginLogView;
@@ -18,15 +23,21 @@ import com.pansophy.tutor.admin.mapper.SystemConfigMapper;
 import com.pansophy.tutor.auth.entity.LoginLog;
 import com.pansophy.tutor.auth.mapper.LoginLogMapper;
 import com.pansophy.tutor.common.web.PageResult;
+import com.pansophy.tutor.course.entity.Course;
+import com.pansophy.tutor.course.mapper.CourseMapper;
 import com.pansophy.tutor.engine.EngineClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 管理审计查询（AD-3 / AD-4 / AD-5 / AD-6）：日志与用量只读查询、配置查看、依赖健康探测。
@@ -39,6 +50,7 @@ public class AuditQueryService {
     private final LoginLogMapper loginLogMapper;
     private final AiCallLogMapper aiCallLogMapper;
     private final SystemConfigMapper systemConfigMapper;
+    private final CourseMapper courseMapper;
     private final DataSource dataSource;
     private final StringRedisTemplate redisTemplate;
     private final EngineClient engineClient;
@@ -47,6 +59,7 @@ public class AuditQueryService {
                              LoginLogMapper loginLogMapper,
                              AiCallLogMapper aiCallLogMapper,
                              SystemConfigMapper systemConfigMapper,
+                             CourseMapper courseMapper,
                              DataSource dataSource,
                              StringRedisTemplate redisTemplate,
                              EngineClient engineClient) {
@@ -54,6 +67,7 @@ public class AuditQueryService {
         this.loginLogMapper = loginLogMapper;
         this.aiCallLogMapper = aiCallLogMapper;
         this.systemConfigMapper = systemConfigMapper;
+        this.courseMapper = courseMapper;
         this.dataSource = dataSource;
         this.redisTemplate = redisTemplate;
         this.engineClient = engineClient;
@@ -91,12 +105,7 @@ public class AuditQueryService {
     public AiUsagePage aiUsage(Long userId, Long courseId, String scene,
                                LocalDateTime from, LocalDateTime to,
                                int pageNum, int size) {
-        LambdaQueryWrapper<AiCallLog> wrapper = new LambdaQueryWrapper<AiCallLog>()
-                .eq(userId != null, AiCallLog::getUserId, userId)
-                .eq(courseId != null, AiCallLog::getCourseId, courseId)
-                .eq(scene != null && !scene.isBlank(), AiCallLog::getScene, scene)
-                .ge(from != null, AiCallLog::getCreatedAt, from)
-                .le(to != null, AiCallLog::getCreatedAt, to)
+        LambdaQueryWrapper<AiCallLog> wrapper = aiUsageFilter(userId, courseId, scene, from, to)
                 .orderByDesc(AiCallLog::getCreatedAt);
 
         Page<AiCallLog> page = aiCallLogMapper.selectPage(new Page<>(pageNum, size), wrapper);
@@ -109,6 +118,136 @@ public class AuditQueryService {
         AiUsageSummary summary = new AiUsageSummary(all.size(), success, all.size() - success, promptTokens, completionTokens);
 
         return new AiUsagePage(PageResult.of(records, page.getTotal(), pageNum, size), summary);
+    }
+
+    /** AD-3 / AD-4：操作、登录、AI 调用三组 KPI，口径与明细分页一致。 */
+    public AuditSummary summary() {
+        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
+        LocalDateTime weekStart = todayStart.minusDays(6);
+
+        AuditKpi operations = AuditKpi.of(
+                operationLogMapper.selectCount(new LambdaQueryWrapper<>()),
+                operationLogMapper.selectCount(new LambdaQueryWrapper<OperationLog>()
+                        .eq(OperationLog::getStatus, "SUCCESS")),
+                operationLogMapper.selectCount(new LambdaQueryWrapper<OperationLog>()
+                        .ge(OperationLog::getCreatedAt, todayStart)),
+                operationLogMapper.selectCount(new LambdaQueryWrapper<OperationLog>()
+                        .ge(OperationLog::getCreatedAt, weekStart)));
+
+        AuditKpi logins = AuditKpi.of(
+                loginLogMapper.selectCount(new LambdaQueryWrapper<>()),
+                loginLogMapper.selectCount(new LambdaQueryWrapper<LoginLog>()
+                        .eq(LoginLog::getLoginStatus, "SUCCESS")),
+                loginLogMapper.selectCount(new LambdaQueryWrapper<LoginLog>()
+                        .ge(LoginLog::getCreatedAt, todayStart)),
+                loginLogMapper.selectCount(new LambdaQueryWrapper<LoginLog>()
+                        .ge(LoginLog::getCreatedAt, weekStart)));
+
+        AuditKpi aiCalls = AuditKpi.of(
+                aiCallLogMapper.selectCount(new LambdaQueryWrapper<>()),
+                aiCallLogMapper.selectCount(new LambdaQueryWrapper<AiCallLog>()
+                        .eq(AiCallLog::getSuccess, 1)),
+                aiCallLogMapper.selectCount(new LambdaQueryWrapper<AiCallLog>()
+                        .ge(AiCallLog::getCreatedAt, todayStart)),
+                aiCallLogMapper.selectCount(new LambdaQueryWrapper<AiCallLog>()
+                        .ge(AiCallLog::getCreatedAt, weekStart)));
+
+        return new AuditSummary(operations, logins, aiCalls);
+    }
+
+    /** AD-5：AI 用量按课程 / 场景聚合与按日趋势；无调用不产生分组行。 */
+    public AiUsageAggregate aiUsageAggregate(Long courseId, String scene,
+                                             LocalDateTime from, LocalDateTime to) {
+        List<AiCallLog> logs = aiCallLogMapper.selectList(
+                aiUsageFilter(null, courseId, scene, from, to));
+        if (logs.isEmpty()) {
+            return new AiUsageAggregate(List.of(), List.of(), List.of());
+        }
+
+        Map<Long, UsageTotals> byCourse = new HashMap<>();
+        Map<String, UsageTotals> byScene = new HashMap<>();
+        Map<LocalDate, UsageTotals> daily = new HashMap<>();
+        for (AiCallLog log : logs) {
+            byCourse.computeIfAbsent(log.getCourseId(), key -> new UsageTotals()).add(log);
+            byScene.computeIfAbsent(log.getScene() == null ? "UNKNOWN" : log.getScene(),
+                    key -> new UsageTotals()).add(log);
+            if (log.getCreatedAt() != null) {
+                daily.computeIfAbsent(log.getCreatedAt().toLocalDate(), key -> new UsageTotals()).add(log);
+            }
+        }
+
+        Map<Long, String> courseNames = courseMapper.selectList(new LambdaQueryWrapper<>())
+                .stream()
+                .collect(Collectors.toMap(Course::getId, Course::getName, (left, right) -> left));
+
+        List<Map.Entry<Long, UsageTotals>> courseRows = new ArrayList<>(byCourse.entrySet());
+        courseRows.sort((left, right) -> {
+            int byCalls = Long.compare(right.getValue().calls, left.getValue().calls);
+            if (byCalls != 0) {
+                return byCalls;
+            }
+            long leftKey = left.getKey() == null ? Long.MAX_VALUE : left.getKey();
+            long rightKey = right.getKey() == null ? Long.MAX_VALUE : right.getKey();
+            return Long.compare(leftKey, rightKey);
+        });
+        List<AiUsageBucket> courses = courseRows.stream()
+                .map(row -> row.getValue().bucket(
+                        row.getKey() == null ? "general" : String.valueOf(row.getKey()),
+                        row.getKey() == null ? "通识问答"
+                                : courseNames.getOrDefault(row.getKey(), "课程 #" + row.getKey())))
+                .toList();
+
+        List<Map.Entry<String, UsageTotals>> sceneRows = new ArrayList<>(byScene.entrySet());
+        sceneRows.sort((left, right) -> {
+            int byCalls = Long.compare(right.getValue().calls, left.getValue().calls);
+            return byCalls != 0 ? byCalls : left.getKey().compareTo(right.getKey());
+        });
+        List<AiUsageBucket> scenes = sceneRows.stream()
+                .map(row -> row.getValue().bucket(row.getKey(), row.getKey()))
+                .toList();
+
+        List<AiUsageDaily> trend = daily.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(row -> row.getValue().daily(row.getKey()))
+                .toList();
+
+        return new AiUsageAggregate(courses, scenes, trend);
+    }
+
+    private LambdaQueryWrapper<AiCallLog> aiUsageFilter(Long userId, Long courseId, String scene,
+                                                        LocalDateTime from, LocalDateTime to) {
+        return new LambdaQueryWrapper<AiCallLog>()
+                .eq(userId != null, AiCallLog::getUserId, userId)
+                .eq(courseId != null, AiCallLog::getCourseId, courseId)
+                .eq(scene != null && !scene.isBlank(), AiCallLog::getScene, scene)
+                .ge(from != null, AiCallLog::getCreatedAt, from)
+                .le(to != null, AiCallLog::getCreatedAt, to);
+    }
+
+    private static final class UsageTotals {
+        private long calls;
+        private long success;
+        private long promptTokens;
+        private long completionTokens;
+
+        private void add(AiCallLog log) {
+            calls++;
+            if (Integer.valueOf(1).equals(log.getSuccess())) {
+                success++;
+            }
+            promptTokens += log.getPromptTokens() == null ? 0 : log.getPromptTokens();
+            completionTokens += log.getCompletionTokens() == null ? 0 : log.getCompletionTokens();
+        }
+
+        private AiUsageBucket bucket(String key, String label) {
+            return new AiUsageBucket(key, label, calls, success, calls - success,
+                    promptTokens, completionTokens);
+        }
+
+        private AiUsageDaily daily(LocalDate date) {
+            return new AiUsageDaily(date, calls, success, calls - success,
+                    promptTokens, completionTokens);
+        }
     }
 
     public List<ConfigView> configs() {
