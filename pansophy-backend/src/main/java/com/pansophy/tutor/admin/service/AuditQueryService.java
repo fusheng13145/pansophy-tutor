@@ -26,6 +26,7 @@ import com.pansophy.tutor.common.web.PageResult;
 import com.pansophy.tutor.course.entity.Course;
 import com.pansophy.tutor.course.mapper.CourseMapper;
 import com.pansophy.tutor.engine.EngineClient;
+import com.pansophy.tutor.engine.EngineHealth;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -37,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -292,12 +294,16 @@ public class AuditQueryService {
     }
 
     private HealthView.Dependency probeEngine() {
-        try {
-            return engineClient.isReachable()
-                    ? new HealthView.Dependency("engine", "UP", "引擎响应正常")
-                    : new HealthView.Dependency("engine", "DOWN", "引擎不可达或超时");
-        } catch (Exception e) {
-            return new HealthView.Dependency("engine", "DOWN", e.getClass().getSimpleName());
+        Optional<EngineHealth> health = engineClient.health();
+        if (health.isEmpty()) {
+            return new HealthView.Dependency("engine", "DOWN", "引擎不可达或超时");
         }
+        // 引擎存活但模型 API 配置缺失时，问答与入库必然不可用，按 DOWN 报出缺失变量名便于直接修复
+        List<String> missing = health.get().missingModelConfig();
+        if (!missing.isEmpty()) {
+            return new HealthView.Dependency("engine", "DOWN",
+                    "模型 API 配置缺失：" + String.join("、", missing));
+        }
+        return new HealthView.Dependency("engine", "UP", "引擎响应正常");
     }
 }

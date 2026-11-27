@@ -97,8 +97,8 @@ class QaServiceTest {
     private JsonNode qaData() {
         return mapper.createObjectNode()
                 .put("answer", "TCP 通过确认重传保障可靠传输。")
-                .put("provider", "ollama")
-                .put("model", "deepseek-r1:8b")
+                .put("provider", "deepseek")
+                .put("model", "deepseek-chat")
                 .put("used_llm", true)
                 .put("graph_degraded", false)
                 .set("hits", mapper.createArrayNode());
@@ -119,7 +119,7 @@ class QaServiceTest {
         verify(sessionService).appendMessage(eq("new-uid"), eq("user"),
                 eq("TCP 如何保证可靠传输？"), eq(null), eq(null));
         verify(sessionService).appendMessage(eq("new-uid"), eq("assistant"),
-                eq("TCP 通过确认重传保障可靠传输。"), any(), eq("deepseek-r1:8b"));
+                eq("TCP 通过确认重传保障可靠传输。"), any(), eq("deepseek-chat"));
 
         ArgumentCaptor<AiCallLog> logCaptor = ArgumentCaptor.forClass(AiCallLog.class);
         verify(aiCallLogMapper).insert(logCaptor.capture());

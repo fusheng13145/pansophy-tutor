@@ -2,8 +2,7 @@
 from .embedding import (
     EmbeddingUnavailableError,
     Embedder,
-    HashFallbackEmbedder,
-    OllamaEmbedder,
+    OpenAiCompatibleEmbedder,
 )
 from .factory import build_embedder
 from .hybrid import HybridRetriever, rrf_fuse
@@ -16,8 +15,7 @@ from .context import assemble_messages, extract_citations, graph_block
 __all__ = [
     "EmbeddingUnavailableError",
     "Embedder",
-    "HashFallbackEmbedder",
-    "OllamaEmbedder",
+    "OpenAiCompatibleEmbedder",
     "build_embedder",
     "HybridRetriever",
     "rrf_fuse",

@@ -19,8 +19,8 @@ class ConfigViewTest {
 
     @Test
     void publicNonSensitiveValueIsReturned() {
-        ConfigView view = ConfigView.from(config("llm_provider", 1, "ollama"));
-        assertEquals("ollama", view.value());
+        ConfigView view = ConfigView.from(config("llm_provider", 1, "deepseek"));
+        assertEquals("deepseek", view.value());
     }
 
     @Test

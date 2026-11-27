@@ -1,4 +1,8 @@
-"""引擎配置：全部从环境变量 / .env 读取，敏感值不写日志、不回显。"""
+"""引擎配置：全部从环境变量 / .env 读取，敏感值不写日志、不回显。
+
+模型能力统一经云端 OpenAI 兼容 API 调用，不提供本地推理后端；对话与嵌入各自独立配置
+端点、密钥与型号，便于更换兼容服务商而不改动链路。
+"""
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,31 +22,25 @@ class Settings(BaseSettings):
     neo4j_username: str = 'neo4j'
     neo4j_password: str = ''
 
-    # 大模型 / 嵌入提供方。对话模型生产以云端 OpenAI 兼容 API 为主线，
-    # ollama 仅为开发阶段省成本的本地替代，后期切换为 API；链路面向统一协议，不绑定本地后端。
-    llm_provider: str = 'ollama'
-    ollama_api_url: str = 'http://localhost:11434'
-    model: str = 'deepseek-r1:8b'
-    embeddings_model: str = 'nomic-embed-text:latest'
-    deepseek_api_key: str = ''
-    deepseek_model: str = 'deepseek-chat'
-    # 云端 OpenAI 兼容端点；缺省 DeepSeek 官方，可指向其他兼容服务商（含 /v1 前缀）。
-    deepseek_base_url: str = 'https://api.deepseek.com/v1'
-
-    # 对话大模型（T2.2 抽取）：OpenAI 兼容 /v1/chat/completions
-    llm_timeout: float = 180.0
+    # 对话大模型（T2.2 抽取 / T3.4 生成 / T6.1 HyDE）：云端 OpenAI 兼容 /v1/chat/completions
+    llm_base_url: str = 'https://api.deepseek.com/v1'
+    llm_api_key: str = ''
+    llm_model: str = 'deepseek-chat'
+    llm_timeout: float = 60.0
     llm_temperature: float = 0.1
     llm_max_tokens: int = 4096
 
     # 知识点抽取：单段送模型的字符上限，超长章节回退按块调用
     extract_max_chars: int = 2000
 
-    # 嵌入向量化（T3.1）：provider 取值 auto / ollama / fallback
-    # auto：优先 Ollama，不可达时回退哈希兜底并标注降级；fallback 为确定性哈希占位向量，非语义嵌入。
-    embedding_provider: str = 'auto'
-    embedding_dimensions: int = 256
+    # 嵌入向量化（T3.1）：云端 OpenAI 兼容 /v1/embeddings，端点与对话模型可指向不同服务商
+    embedding_base_url: str = ''
+    embedding_api_key: str = ''
+    embedding_model: str = ''
+    embedding_dimensions: int = 1024
+    embedding_batch_size: int = 64
     embedding_min_score: float = 0.0
-    embedding_timeout: float = 5.0
+    embedding_timeout: float = 30.0
 
     # 混合检索（T3.2）：关键词 BM25 路 + 向量路，RRF 倒数排名融合
     retrieval_top_k: int = 5
@@ -57,6 +55,18 @@ class Settings(BaseSettings):
     hyde_max_chars: int = 200
     hyde_temperature: float = 0.3
     hyde_max_tokens: int = 300
+
+    def missing_model_config(self) -> list[str]:
+        """返回缺失的模型 API 配置项名（只含变量名，不含取值），供启动校验与 /health 透出。"""
+        required = (
+            ('LLM_API_KEY', self.llm_api_key),
+            ('LLM_BASE_URL', self.llm_base_url),
+            ('LLM_MODEL', self.llm_model),
+            ('EMBEDDING_API_KEY', self.embedding_api_key),
+            ('EMBEDDING_BASE_URL', self.embedding_base_url),
+            ('EMBEDDING_MODEL', self.embedding_model),
+        )
+        return [name for name, value in required if not value]
 
 
 settings = Settings()

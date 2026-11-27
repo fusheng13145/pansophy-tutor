@@ -1,12 +1,12 @@
 """T3.1 向量索引测试：余弦相似度、召回排序、重建与清空。"""
 import pytest
 
-from app.rag.embedding import HashFallbackEmbedder
+from tests.support import StubEmbedder
 from app.rag.models import EmbeddingRecord
 from app.rag.vector_index import InMemoryVectorIndex, cosine_similarity
 
 
-def _record(record_id: str, text: str, embedder: HashFallbackEmbedder) -> EmbeddingRecord:
+def _record(record_id: str, text: str, embedder: StubEmbedder) -> EmbeddingRecord:
     return EmbeddingRecord(id=record_id, text=text, vector=embedder.embed_query(text))
 
 
@@ -20,7 +20,7 @@ def test_cosine_orthogonal_is_zero():
 
 
 def test_search_ranks_more_similar_first():
-    embedder = HashFallbackEmbedder(dimensions=32)
+    embedder = StubEmbedder(dimensions=32)
     index = InMemoryVectorIndex()
     texts = ["物理层信号传输", "传输层端到端连接", "应用层HTTP协议"]
     index.upsert_many([_record(str(i), text, embedder) for i, text in enumerate(texts)])
@@ -33,7 +33,7 @@ def test_search_ranks_more_similar_first():
 
 
 def test_rebuild_replaces_existing_records():
-    embedder = HashFallbackEmbedder(dimensions=16)
+    embedder = StubEmbedder(dimensions=16)
     index = InMemoryVectorIndex()
     index.upsert(_record("old-1", "旧文档", embedder))
 
@@ -44,7 +44,7 @@ def test_rebuild_replaces_existing_records():
 
 
 def test_clear_resets_index():
-    embedder = HashFallbackEmbedder(dimensions=16)
+    embedder = StubEmbedder(dimensions=16)
     index = InMemoryVectorIndex()
     index.upsert(_record("1", "条目", embedder))
     index.clear()
@@ -53,7 +53,7 @@ def test_clear_resets_index():
 
 
 def test_min_score_filters_low_similarity():
-    embedder = HashFallbackEmbedder(dimensions=16)
+    embedder = StubEmbedder(dimensions=16)
     index = InMemoryVectorIndex()
     index.upsert(_record("1", "任意文本", embedder))
 

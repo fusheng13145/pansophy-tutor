@@ -88,7 +88,7 @@ class AuditQueryServiceTest {
 
     @Test
     void configsMapPublicValuesAndMaskSensitiveOrPrivateOnes() {
-        SystemConfig publicItem = config("app.model.provider", "ollama", "model", 1);
+        SystemConfig publicItem = config("app.model.provider", "deepseek", "model", 1);
         SystemConfig secret = config("app.jwt.secret", "plain-secret", "security", 1);
         SystemConfig privateItem = config("app.feature.beta", "on", "feature", 0);
         when(systemConfigMapper.selectList(any())).thenReturn(List.of(publicItem, secret, privateItem));
@@ -96,7 +96,7 @@ class AuditQueryServiceTest {
         List<ConfigView> views = service.configs();
 
         assertEquals(3, views.size());
-        assertEquals("ollama", views.get(0).value());
+        assertEquals("deepseek", views.get(0).value());
         assertNull(views.get(1).value(), "敏感键值不得回显");
         assertNull(views.get(2).value(), "非公开配置不回显值");
     }

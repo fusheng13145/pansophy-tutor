@@ -91,11 +91,18 @@ class EngineClientTest {
 
     @Test
     void serverErrorThrowsEngineUnavailable() {
+        String envelope = """
+                {"code":503,"message":"云端大模型配置缺失：LLM_API_KEY","mode":"UNAVAILABLE","data":null,"sources":[]}
+                """;
         server.expect(requestTo("http://engine:8001/api/v1/rag/ping"))
-                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(envelope));
 
-        assertThrows(EngineUnavailableException.class,
+        EngineUnavailableException ex = assertThrows(EngineUnavailableException.class,
                 () -> engineClient.get("/api/v1/rag/ping"));
+        // 上游 5xx 的 message 需透出，否则配置类问题会被压成裸状态码
+        assertTrue(ex.getMessage().contains("云端大模型配置缺失"));
         server.verify();
     }
 
@@ -123,9 +130,26 @@ class EngineClientTest {
     }
 
     @Test
-    void isReachableReturnsFalseWhenEngineUnreachable() {
+    void healthReturnsEmptyWhenEngineUnreachable() {
         EngineClient unreachable = new EngineClient("http://127.0.0.1:1", "", 500, 500);
-        assertFalse(unreachable.isReachable());
+        assertTrue(unreachable.health().isEmpty());
+    }
+
+    @Test
+    void healthParsesModelConfigStatus() {
+        String body = """
+                {"status":"UP","port":8001,"model_config":{"ok":false,"missing":["LLM_API_KEY","EMBEDDING_API_KEY"]}}
+                """;
+        server.expect(requestTo("http://engine:8001/health"))
+                .andRespond(withStatus(HttpStatus.OK)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(body));
+
+        EngineHealth health = engineClient.health().orElseThrow();
+
+        assertEquals("UP", health.status());
+        assertEquals(List.of("LLM_API_KEY", "EMBEDDING_API_KEY"), health.missingModelConfig());
+        server.verify();
     }
 
     @Test

@@ -22,9 +22,9 @@ docx2txt>=0.8,<1
 neo4j>=6,<7
 networkx>=3.3,<4
 
-# ===== 大模型接入（可插拔提供方）=====
-langchain-core>=0.3,<2
-langchain-ollama>=0.3,<1
+# ===== 大模型接入（云端 OpenAI 兼容 API，httpx 直连；不引入本地推理客户端）=====
+# 对话 / 嵌入均由 app.kg.llm 与 app.rag.embedding 通过 httpx 调用云端 API，
+# 不再依赖 langchain-ollama 等本地推理客户端。
 
 # ===== 测试 =====
 pytest>=8,<9

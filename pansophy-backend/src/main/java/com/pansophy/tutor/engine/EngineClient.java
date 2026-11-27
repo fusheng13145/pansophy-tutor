@@ -1,5 +1,7 @@
 package com.pansophy.tutor.engine;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pansophy.tutor.security.CurrentUser;
 import com.pansophy.tutor.security.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,15 +23,19 @@ import java.io.InterruptedIOException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 后端 → AI 引擎适配层（T4.3）：统一封装协议转换、身份与内部密钥透传、超时控制与异常降级。
  *
  * <p>边界口径：业务服务通过本客户端调用引擎，引擎不反向写入业务数据；引擎不可达或返回
  * UNAVAILABLE 时抛出 {@link EngineUnavailableException}，由全局处理器转 503，不伪装成功。
+ * 引擎 5xx 响应体中的 message 会被透出（如"模型 API 配置缺失"），便于前端直接定位配置问题。
  */
 @Component
 public class EngineClient {
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final RestClient restClient;
     private final RestClient ingestRestClient;
@@ -39,7 +45,7 @@ public class EngineClient {
     public EngineClient(@Value("${engine.base-url:http://localhost:8001}") String baseUrl,
                         @Value("${engine.internal-key:}") String internalKey,
                         @Value("${engine.connect-timeout-ms:2000}") long connectTimeoutMs,
-                        @Value("${engine.read-timeout-ms:3000}") long readTimeoutMs,
+                        @Value("${engine.read-timeout-ms:60000}") long readTimeoutMs,
                         @Value("${engine.ingest-read-timeout-ms:120000}") long ingestReadTimeoutMs) {
         this(buildClient(baseUrl, connectTimeoutMs, readTimeoutMs),
                 buildClient(baseUrl, connectTimeoutMs, ingestReadTimeoutMs), internalKey);
@@ -91,15 +97,15 @@ public class EngineClient {
     }
 
     /**
-     * 轻量可达性探测：仅判断引擎是否响应，不解析业务信封；供健康状态面板使用。
-     * 探测失败返回 {@code false}，不向上抛异常。
+     * 探测引擎健康与模型 API 配置状态；供健康状态面板使用。
+     * 引擎不可达或响应不可解析时返回空 {@link Optional}，不向上抛异常。
      */
-    public boolean isReachable() {
+    public Optional<EngineHealth> health() {
         try {
-            restClient.get().uri("/health").retrieve().toBodilessEntity();
-            return true;
+            return Optional.ofNullable(
+                    restClient.get().uri("/health").retrieve().body(EngineHealth.class));
         } catch (Exception e) {
-            return false;
+            return Optional.empty();
         }
     }
 
@@ -130,7 +136,7 @@ public class EngineClient {
         } catch (ResourceAccessException e) {
             throw new EngineUnavailableException("AI 引擎连接超时或不可达", e);
         } catch (HttpServerErrorException e) {
-            throw new EngineUnavailableException("AI 引擎返回上游错误：" + e.getStatusCode().value(), e);
+            throw upstreamError(e);
         } catch (HttpClientErrorException e) {
             throw new EngineRejectedException("AI 引擎拒绝请求：" + e.getStatusCode().value(), e);
         } catch (RestClientException e) {
@@ -148,13 +154,39 @@ public class EngineClient {
         } catch (ResourceAccessException e) {
             throw new EngineUnavailableException("AI 引擎连接超时或不可达", e);
         } catch (HttpServerErrorException e) {
-            throw new EngineUnavailableException("AI 引擎返回上游错误：" + e.getStatusCode().value(), e);
+            throw upstreamError(e);
         } catch (HttpClientErrorException e) {
             throw new EngineRejectedException("AI 引擎拒绝请求：" + e.getStatusCode().value(), e);
         } catch (RestClientException e) {
             throw classify(e);
         }
         return unwrap(response);
+    }
+
+    /**
+     * 引擎 5xx 携带统一信封：把 body 里的 message 一并透出，
+     * 使"模型 API 配置缺失 / 鉴权失败"这类可自行修复的原因不被压成裸状态码。
+     */
+    private EngineUnavailableException upstreamError(HttpServerErrorException e) {
+        String detail = upstreamMessage(e.getResponseBodyAsString());
+        String message = "AI 引擎返回上游错误：" + e.getStatusCode().value();
+        if (detail != null && !detail.isBlank()) {
+            message = message + "（" + detail + "）";
+        }
+        return new EngineUnavailableException(message, e);
+    }
+
+    private String upstreamMessage(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = OBJECT_MAPPER.readTree(body);
+            JsonNode message = node.get("message");
+            return message == null || message.isNull() ? null : message.asText();
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     /**

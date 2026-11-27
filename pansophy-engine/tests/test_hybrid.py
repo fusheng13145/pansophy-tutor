@@ -1,5 +1,5 @@
 """T3.2 混合检索测试：RRF 融合去重、编排召回与课程归属过滤。"""
-from app.rag.embedding import HashFallbackEmbedder
+from tests.support import StubEmbedder
 from app.rag.hybrid import HybridRetriever, rrf_fuse
 from app.rag.keyword_index import Bm25KeywordIndex
 from app.rag.models import EmbeddingRecord, SearchHit
@@ -13,7 +13,7 @@ def _hit(record_id: str, score: float) -> SearchHit:
     )
 
 
-def _record(record_id: str, text: str, embedder: HashFallbackEmbedder,
+def _record(record_id: str, text: str, embedder: StubEmbedder,
             course_id: int | None = None, chapter_id: int | None = None) -> EmbeddingRecord:
     return EmbeddingRecord(
         id=record_id, text=text, course_id=course_id, chapter_id=chapter_id,
@@ -43,7 +43,7 @@ def test_rrf_respects_top_k():
 
 
 def test_hybrid_retriever_records_in_scope():
-    embedder = HashFallbackEmbedder(dimensions=16)
+    embedder = StubEmbedder(dimensions=16)
     keyword_index = Bm25KeywordIndex()
     vector_index = InMemoryVectorIndex()
     retriever = HybridRetriever(
@@ -68,7 +68,7 @@ def test_hybrid_retriever_records_in_scope():
 
 
 def test_hybrid_retriever_top_k_truncation():
-    embedder = HashFallbackEmbedder(dimensions=16)
+    embedder = StubEmbedder(dimensions=16)
     keyword_index = Bm25KeywordIndex()
     vector_index = InMemoryVectorIndex()
     retriever = HybridRetriever(

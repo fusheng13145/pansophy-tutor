@@ -1,4 +1,7 @@
 """AI 引擎入口：RAG 与 KG 同进程，模块内按 rag/、kg/ 包隔离。"""
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -9,7 +12,28 @@ from app.kg.review import KgValidationError
 from app.kg.routes import router as kg_router
 from app.rag.routes import router as qa_router
 
-app = FastAPI(title='pansophy-engine', version='0.1.0')
+logger = logging.getLogger('pansophy.engine')
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """启动即校验云端模型配置：缺失只告警不阻断启动，问答 / 入库按不可用返回。"""
+    missing = settings.missing_model_config()
+    if missing:
+        logger.error(
+            '云端模型 API 配置缺失：%s；问答与入库将按不可用降级，请在 pansophy-engine/.env 补齐后重启引擎',
+            '、'.join(missing),
+        )
+    else:
+        logger.info(
+            '云端模型 API 配置已就绪：llm=%s embedding=%s',
+            settings.llm_model,
+            settings.embedding_model,
+        )
+    yield
+
+
+app = FastAPI(title='pansophy-engine', version='0.1.0', lifespan=lifespan)
 app.include_router(ingest_router, prefix='/api/v1/ingest')
 app.include_router(kg_router, prefix='/api/v1/kg')
 app.include_router(qa_router, prefix='/api/v1/rag')
@@ -35,7 +59,12 @@ async def unavailable_handler(request: Request, exc: Exception):
 
 @app.get('/health')
 async def health():
-    return {'status': 'UP', 'port': settings.engine_port}
+    missing = settings.missing_model_config()
+    return {
+        'status': 'UP',
+        'port': settings.engine_port,
+        'model_config': {'ok': not missing, 'missing': missing},
+    }
 
 
 @app.get('/api/v1/rag/ping')
