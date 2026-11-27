@@ -113,7 +113,7 @@ public class AuditQueryService {
 
     public List<ConfigView> configs() {
         return systemConfigMapper.selectList(new LambdaQueryWrapper<SystemConfig>()
-                        .orderByAsc(SystemConfig::getConfigGroup, SystemConfig::getConfigKey))
+                        .orderByAsc(SystemConfig::getConfigGroup, SystemConfig::getSortOrder, SystemConfig::getConfigKey))
                 .stream()
                 .map(ConfigView::from)
                 .toList();

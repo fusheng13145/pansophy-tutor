@@ -27,6 +27,9 @@ public class SystemConfig {
     @TableField("config_group")
     private String configGroup;
 
+    @TableField("sort_order")
+    private Integer sortOrder;
+
     @TableField("config_type")
     private String configType;
 

@@ -36,4 +36,12 @@ class ConfigViewTest {
         ConfigView view = ConfigView.from(config("internal_toggle", 0, "hidden"));
         assertNull(view.value());
     }
+
+    @Test
+    void exposesSortOrderForGroupedRendering() {
+        SystemConfig item = config("retrieval_top_k", 1, "5");
+        item.setSortOrder(12);
+
+        assertEquals(12, ConfigView.from(item).sortOrder());
+    }
 }

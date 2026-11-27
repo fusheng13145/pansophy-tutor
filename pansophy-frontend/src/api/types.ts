@@ -96,6 +96,7 @@ export interface AiUsagePage {
 export interface ConfigView {
   configKey: string
   configGroup: string | null
+  sortOrder: number | null
   configType: string | null
   description: string | null
   isPublic: number | null

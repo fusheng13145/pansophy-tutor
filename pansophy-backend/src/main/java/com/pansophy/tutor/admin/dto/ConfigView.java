@@ -9,6 +9,7 @@ import java.util.Set;
 public record ConfigView(
         String configKey,
         String configGroup,
+        Integer sortOrder,
         String configType,
         String description,
         Integer isPublic,
@@ -27,6 +28,7 @@ public record ConfigView(
         return new ConfigView(
                 config.getConfigKey(),
                 config.getConfigGroup(),
+                config.getSortOrder(),
                 config.getConfigType(),
                 config.getDescription(),
                 config.getIsPublic(),

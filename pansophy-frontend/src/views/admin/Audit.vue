@@ -16,6 +16,7 @@ import type {
   PageResult,
 } from '@/api/types'
 import { ACTION_TEXT, AI_SCENE_TEXT, labelOf, toneOf } from '@/admin/labels'
+import { groupConfigs } from '@/admin/configGroups'
 import { formatDurationMs } from '@/utils/format'
 
 const PAGE_SIZE = 20
@@ -37,6 +38,7 @@ const opLogs = ref<PageResult<OperationLogView> | null>(null)
 const loginLogs = ref<PageResult<LoginLogView> | null>(null)
 const aiUsage = ref<AiUsagePage | null>(null)
 const configs = ref<ConfigView[]>([])
+const configGroups = computed(() => groupConfigs(configs.value))
 const error = ref('')
 
 const opQuery = reactive({ userId: '', action: '', status: '', from: '', to: '' })
@@ -382,29 +384,28 @@ onMounted(() => {
   <!-- 系统配置 -->
   <section v-if="activeTab === 'config'" class="panel">
     <h2 class="panel-title">系统配置</h2>
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>配置键</th>
-          <th>分组</th>
-          <th>类型</th>
-          <th>说明</th>
-          <th>值</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="item in configs" :key="item.configKey">
-          <td>{{ item.configKey }}</td>
-          <td>{{ item.configGroup ?? '—' }}</td>
-          <td>{{ item.configType ?? '—' }}</td>
-          <td>{{ item.description ?? '—' }}</td>
-          <td>{{ item.value ?? '••••' }}</td>
-        </tr>
-        <tr v-if="!configs.length">
-          <td colspan="5" class="empty">暂无系统配置</td>
-        </tr>
-      </tbody>
-    </table>
+    <p v-if="!configs.length" class="empty">暂无系统配置</p>
+    <section v-for="group in configGroups" :key="group.name" class="config-group">
+      <h3 class="config-group-title">{{ group.name }}</h3>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>配置键</th>
+            <th>类型</th>
+            <th>说明</th>
+            <th>值</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in group.items" :key="item.configKey">
+            <td>{{ item.configKey }}</td>
+            <td>{{ item.configType ?? '—' }}</td>
+            <td>{{ item.description ?? '—' }}</td>
+            <td>{{ item.value ?? '••••' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
   </section>
 </template>
 
@@ -504,6 +505,17 @@ onMounted(() => {
 .dep-name {
   font-size: 15px;
   font-weight: 500;
+}
+
+.config-group + .config-group {
+  margin-top: var(--spacing-16);
+}
+
+.config-group-title {
+  margin: 0 0 var(--spacing-8);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .empty {
