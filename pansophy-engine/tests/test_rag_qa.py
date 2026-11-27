@@ -7,6 +7,7 @@ from app.kg.llm import LlmUnavailableError
 from app.main import app
 from app.rag.graph_context import GraphContext
 from app.rag.models import EmbeddingRecord, SearchHit
+from app.rag.embedding import EmbeddingUnavailableError
 from app.rag.qa import QaResult, QaService
 from app.rag.routes import get_qa_service
 
@@ -201,6 +202,24 @@ def test_ask_route_marks_unavailable_when_llm_down():
 
     body = resp.json()
     assert body["code"] == 503
+    assert body["mode"] == "UNAVAILABLE"
+    assert "对话模型不可用" in body["message"]
+
+
+def test_ask_route_surfaces_embedding_balance_failure():
+    """嵌入 402 不能落进"引擎暂时不可用"兜底，须透出余额原因。"""
+    class _EmbeddingDown:
+        def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None, history=None):
+            raise EmbeddingUnavailableError("嵌入 API 返回 402：账户余额不足或配额耗尽，请充值或更换兼容服务商")
+
+    client = _client(_EmbeddingDown())
+
+    resp = client.post("/api/v1/rag/ask", json={"question": "测试", "course_ref": "CS101"})
+
+    body = resp.json()
+    assert resp.status_code == 503
+    assert "嵌入模型不可用" in body["message"]
+    assert "402" in body["message"]
     assert body["mode"] == "UNAVAILABLE"
 
 

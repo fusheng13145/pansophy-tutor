@@ -53,10 +53,12 @@ def ask(body: QaAskRequest, service: QaService = Depends(get_qa_service)) -> Eng
             chapter_id=body.chapter_id,
             history=body.history,
         )
-    except LlmUnavailableError:
+    except LlmUnavailableError as exc:
+        # 带上游原因（余额不足 / 鉴权失败 / 限流 / 连接失败），便于定位；不含密钥与响应体
+        reason = str(exc).strip()
         return EngineResponse(
             code=503,
-            message="对话模型不可用，已降级",
+            message=f"对话模型不可用：{reason}" if reason else "对话模型不可用，已降级",
             mode="UNAVAILABLE",
         )
 

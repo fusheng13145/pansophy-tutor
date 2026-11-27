@@ -62,8 +62,9 @@ def test_upstream_402_reports_balance(monkeypatch):
     assert "余额不足" in str(exc.value)
 
 
-def test_missing_key_is_reported_by_name():
-    """本机 .env 的密钥默认为空，构建客户端时应直接报出缺失变量名。"""
+def test_missing_key_is_reported_by_name(monkeypatch):
+    """密钥为空时构建客户端应直接报出缺失变量名（固定空值，不依赖本机 .env 实际内容）。"""
+    monkeypatch.setattr(llm_module.settings, "llm_api_key", "")
     with pytest.raises(LlmUnavailableError) as exc:
         build_llm_client()
     assert "LLM_API_KEY" in str(exc.value)

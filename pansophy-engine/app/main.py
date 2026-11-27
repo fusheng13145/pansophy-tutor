@@ -10,6 +10,8 @@ from app.config import settings
 from app.ingest.routes import router as ingest_router
 from app.kg.review import KgValidationError
 from app.kg.routes import router as kg_router
+from app.kg.llm import LlmUnavailableError
+from app.rag.embedding import EmbeddingUnavailableError
 from app.rag.routes import router as qa_router
 
 logger = logging.getLogger('pansophy.engine')
@@ -37,6 +39,20 @@ app = FastAPI(title='pansophy-engine', version='0.1.0', lifespan=lifespan)
 app.include_router(ingest_router, prefix='/api/v1/ingest')
 app.include_router(kg_router, prefix='/api/v1/kg')
 app.include_router(qa_router, prefix='/api/v1/rag')
+
+
+@app.exception_handler(EmbeddingUnavailableError)
+async def embedding_unavailable_handler(request: Request, exc: EmbeddingUnavailableError):
+    """嵌入链路不可用按 503 返回，并带上游原因（余额 / 鉴权 / 限流），不落到通用兜底文案。"""
+    body = EngineResponse(code=503, message=f'嵌入模型不可用：{exc}', mode='UNAVAILABLE')
+    return JSONResponse(status_code=503, content=body.model_dump())
+
+
+@app.exception_handler(LlmUnavailableError)
+async def llm_unavailable_handler(request: Request, exc: LlmUnavailableError):
+    """未被路由局部捕获的对话链路异常同样透出原因，避免"引擎暂时不可用"掩盖真实故障点。"""
+    body = EngineResponse(code=503, message=f'对话模型不可用：{exc}', mode='UNAVAILABLE')
+    return JSONResponse(status_code=503, content=body.model_dump())
 
 
 @app.exception_handler(KgValidationError)
