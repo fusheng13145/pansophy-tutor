@@ -31,25 +31,28 @@ async def ingest(
     chapter_id: int | None = Form(None),
     chapter_ref: str | None = Form(None),
     file_type: str | None = Form(None),
+    index_only: bool = Form(False),
+    doc_name: str | None = Form(None),
     service: IngestionService = Depends(get_ingestion_service),
 ) -> EngineResponse:
     raw = await file.read()
     if not raw:
         return EngineResponse(code=400, message="上传文件为空", mode="DEGRADED")
 
-    doc_name = file.filename or "未命名"
+    effective_name = (doc_name or "").strip() or file.filename or "未命名"
     # 后缀优先取后端白名单校验后透传的 file_type；filename 在非 ASCII 场景可能被
     # multipart 编码（RFC 2047）导致后缀解析失败，仅作兜底。
-    suffix = (file_type or _suffix(doc_name)).strip().lower()
+    suffix = (file_type or _suffix(effective_name)).strip().lower()
     try:
         result = service.ingest(
-            doc_name,
+            effective_name,
             suffix,
             raw,
             course_ref=course_ref,
             course_id=course_id,
             chapter_id=chapter_id,
             chapter_ref=chapter_ref,
+            graph_enabled=not index_only,
         )
     except UnsupportedDocumentError as exc:
         return EngineResponse(code=400, message=str(exc), mode="DEGRADED")

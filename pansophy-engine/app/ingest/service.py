@@ -61,8 +61,13 @@ class IngestionService:
         course_id: int | None = None,
         chapter_id: int | None = None,
         chapter_ref: str | None = None,
+        graph_enabled: bool = True,
     ) -> IngestResult:
-        """解析分块、灌入文本索引，并尽力抽取候选图谱；图谱段失败不阻断文本入库。"""
+        """解析分块、灌入文本索引，并尽力抽取候选图谱；图谱段失败不阻断文本入库。
+
+        ``graph_enabled=False`` 仅重建文本索引，供图谱已独立构建后的索引复建 / 压测；
+        该次请求不触碰图谱，返回摘要标记 ``graph_degraded=True`` 表示图谱段未执行。
+        """
         doc = parse_and_chunk(doc_name, file_type, raw)
         records = index_chunks(
             doc,
@@ -78,6 +83,10 @@ class IngestionService:
             {"index": chunk.index, "section": chunk.section, "content": chunk.content}
             for chunk in doc.chunks
         ]
+
+        if not graph_enabled:
+            result.graph_degraded = True
+            return result
 
         if self._graph_service is None:
             result.graph_degraded = True

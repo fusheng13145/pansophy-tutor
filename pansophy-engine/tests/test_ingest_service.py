@@ -125,6 +125,19 @@ def test_missing_graph_service_marks_degraded():
     assert result.indexed >= 1
 
 
+def test_index_only_rebuilds_text_index_without_touching_graph():
+    graph = _FakeGraphService()
+    service = _service(graph)
+
+    result = service.ingest("intro.txt", "txt", _txt(), graph_enabled=False)
+
+    assert result.indexed >= 1
+    assert result.nodes_upserted == 0
+    assert result.relations_upserted == 0
+    assert result.graph_degraded is True
+    assert graph.calls == []
+
+
 # ── 路由信封 ───────────────────────────────────────────────────────────────
 
 
@@ -164,6 +177,24 @@ def test_ingest_route_marks_degraded_when_graph_down():
     assert body["code"] == 0
     assert body["mode"] == "DEGRADED"
     assert body["data"]["graph_degraded"] is True
+
+
+def test_ingest_route_index_only_skips_graph_service():
+    graph = _FakeGraphService()
+    client = _client(_service(graph))
+
+    resp = client.post(
+        "/api/v1/ingest",
+        files={"file": ("intro.txt", _txt(), "text/plain")},
+        data={"course_ref": "CS101", "index_only": "true"},
+    )
+
+    body = resp.json()
+    assert body["code"] == 0
+    assert body["data"]["indexed"] >= 1
+    assert body["data"]["nodes_upserted"] == 0
+    assert body["data"]["graph_degraded"] is True
+    assert graph.calls == []
 
 
 def test_ingest_route_rejects_empty_file():
