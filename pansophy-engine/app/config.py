@@ -23,9 +23,10 @@ class Settings(BaseSettings):
     neo4j_password: str = ''
 
     # 对话大模型（T2.2 抽取 / T3.4 生成 / T6.1 HyDE）：云端 OpenAI 兼容 /v1/chat/completions
-    llm_base_url: str = 'https://api.deepseek.com/v1'
+    # base_url 带不带 /v1 均可，最终由 app.common.api_endpoint 统一归一
+    llm_base_url: str = 'https://api.deepseek.com'
     llm_api_key: str = ''
-    llm_model: str = 'deepseek-chat'
+    llm_model: str = 'deepseek-flash'
     llm_timeout: float = 60.0
     llm_temperature: float = 0.1
     llm_max_tokens: int = 4096

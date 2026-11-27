@@ -10,6 +10,7 @@ from typing import Protocol, runtime_checkable
 
 import httpx
 
+from app.common.api_endpoint import v1_endpoint
 from app.common.api_errors import describe_http_status
 
 
@@ -94,7 +95,7 @@ class OpenAiCompatibleEmbedder:
         }
         try:
             response = httpx.post(
-                f"{self._base_url}/embeddings",
+                v1_endpoint(self._base_url, "embeddings"),
                 json=payload,
                 headers=headers,
                 timeout=self._timeout,

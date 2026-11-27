@@ -112,6 +112,20 @@ def test_blank_data_is_unavailable(monkeypatch):
         embedder.embed_query("空响应")
 
 
+def test_base_url_without_v1_is_normalized(monkeypatch):
+    def handler(_payload):
+        return _response(200, {"data": [{"embedding": [0.2, 0.4]}]})
+
+    calls = _patch_post(monkeypatch, handler)
+    embedder = OpenAiCompatibleEmbedder(
+        "https://api.example.com", "test-embed", api_key="sk-test", dimensions=2
+    )
+
+    embedder.embed_query("归一化 base_url")
+
+    assert calls[0]["url"] == "https://api.example.com/v1/embeddings"
+
+
 def test_unreachable_endpoint_raises():
     embedder = OpenAiCompatibleEmbedder(
         "http://127.0.0.1:1", "test-embed", api_key="sk-test", timeout=0.2

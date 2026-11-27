@@ -11,6 +11,7 @@ from typing import Protocol, runtime_checkable
 
 import httpx
 
+from app.common.api_endpoint import v1_endpoint
 from app.common.api_errors import describe_http_status
 from app.config import settings
 
@@ -88,7 +89,7 @@ class OpenAiCompatibleLlmClient:
 
         try:
             response = httpx.post(
-                f"{self._base_url}/v1/chat/completions",
+                v1_endpoint(self._base_url, "chat/completions"),
                 json=payload,
                 headers=headers,
                 timeout=self._timeout,
