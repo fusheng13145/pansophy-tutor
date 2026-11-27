@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     embeddings_model: str = 'nomic-embed-text:latest'
     deepseek_api_key: str = ''
     deepseek_model: str = 'deepseek-chat'
+    # 云端 OpenAI 兼容端点；缺省 DeepSeek 官方，可指向其他兼容服务商（含 /v1 前缀）。
+    deepseek_base_url: str = 'https://api.deepseek.com/v1'
 
     # 对话大模型（T2.2 抽取）：OpenAI 兼容 /v1/chat/completions
     llm_timeout: float = 180.0

@@ -109,7 +109,7 @@ def build_llm_client() -> LlmClient:
         if not settings.deepseek_api_key:
             raise LlmUnavailableError("DeepSeek API Key 未配置")
         return OpenAiCompatibleLlmClient(
-            "https://api.deepseek.com/v1",
+            settings.deepseek_base_url,
             settings.deepseek_model,
             api_key=settings.deepseek_api_key,
             timeout=settings.llm_timeout,
