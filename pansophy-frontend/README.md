@@ -34,6 +34,7 @@ src/
 npm install        # 安装依赖
 npm run dev        # 开发服务器，http://localhost:5173
 npm run build      # 类型检查 + 生产构建
+npm run test       # vitest 单元测试（纯函数 / 派生逻辑）
 npm run preview    # 预览生产产物
 ```
 

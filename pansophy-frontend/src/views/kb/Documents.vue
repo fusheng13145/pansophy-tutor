@@ -12,6 +12,7 @@ import {
 import { fetchCourses, fetchChapters } from '@/api/course'
 import type { ChapterView, CourseView, DocumentVersionView, DocumentView } from '@/api/types'
 import Modal from '@/components/Modal.vue'
+import { formatSize, totalPages as calcTotalPages } from '@/utils/format'
 
 const PAGE_SIZE = 20
 
@@ -47,14 +48,7 @@ const loadingVersions = ref(false)
 const replaceTarget = ref<DocumentView | null>(null)
 const replacing = ref(false)
 
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
-
-function formatSize(bytes: number | null): string {
-  if (bytes == null) return '—'
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
+const totalPages = computed(() => calcTotalPages(total.value, PAGE_SIZE))
 
 async function load() {
   error.value = ''
@@ -366,6 +360,7 @@ onMounted(() => {
           <th>版本</th>
           <th>文件名</th>
           <th>大小</th>
+          <th>上传人</th>
           <th>状态</th>
           <th>上传时间</th>
         </tr>
@@ -375,6 +370,7 @@ onMounted(() => {
           <td>v{{ version.version }}</td>
           <td>{{ version.fileName }}</td>
           <td>{{ formatSize(version.fileSize) }}</td>
+          <td>{{ version.uploaderId != null ? `#${version.uploaderId}` : '—' }}</td>
           <td>
             <span :class="version.active ? 'badge badge-up' : 'badge badge-unknown'">
               {{ version.active ? '当前' : '历史' }}
@@ -383,7 +379,7 @@ onMounted(() => {
           <td>{{ version.createdAt ?? '—' }}</td>
         </tr>
         <tr v-if="!loadingVersions && !versions.length">
-          <td colspan="5" class="empty">暂无版本记录</td>
+          <td colspan="6" class="empty">暂无版本记录</td>
         </tr>
       </tbody>
     </table>

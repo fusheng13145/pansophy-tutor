@@ -3,18 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { changeKgNodeStatus, fetchKgNodes } from '@/api/kg'
 import { fetchCourses } from '@/api/course'
 import type { CourseView, KgNodeView } from '@/api/types'
-
-const NODE_TYPE_TEXT: Record<string, string> = {
-  COURSE: '课程',
-  CHAPTER: '章节',
-  CONCEPT: '知识点',
-  SUB_CONCEPT: '子知识点',
-}
-const STATUS_TEXT: Record<string, string> = {
-  CANDIDATE: '候选',
-  PENDING: '待校验',
-  APPROVED: '已确认',
-}
+import { KG_STATUS_TEXT, NODE_TYPE_TEXT } from '@/kg/labels'
 
 const courses = ref<CourseView[]>([])
 const courseId = ref<number | null>(null)
@@ -116,7 +105,7 @@ onMounted(() => {
             </td>
             <td>{{ NODE_TYPE_TEXT[node.type] ?? node.type }}</td>
             <td>{{ node.chapter ?? '—' }}</td>
-            <td><span class="badge badge-unknown">{{ STATUS_TEXT[node.status] ?? node.status }}</span></td>
+            <td><span class="badge badge-unknown">{{ KG_STATUS_TEXT[node.status] ?? node.status }}</span></td>
             <td class="cell-desc">{{ node.definition ?? '—' }}</td>
             <td class="cell-source">{{ node.provenance?.doc ?? '—' }}</td>
             <td class="cell-actions">

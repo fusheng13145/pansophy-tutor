@@ -3,27 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fetchKgNodes, fetchKgRelations } from '@/api/kg'
 import { fetchCourses } from '@/api/course'
 import type { CourseView, KgNodeView, KgRelationView } from '@/api/types'
-
-/** 邻居条目：关联节点名、关系类型与方向（in：指向本节点；out：本节点指出去）。 */
-interface Peer {
-  name: string
-  type: string
-  direction: 'in' | 'out'
-}
-
-const NODE_TYPE_TEXT: Record<string, string> = {
-  COURSE: '课程',
-  CHAPTER: '章节',
-  CONCEPT: '知识点',
-  SUB_CONCEPT: '子知识点',
-}
-
-const RELATION_TEXT: Record<string, string> = {
-  CONTAINS: '包含',
-  PRECEDES: '前驱',
-  SIBLING: '并列',
-  RELATED: '关联',
-}
+import {
+  KG_STATUS_TEXT,
+  NODE_CATEGORIES,
+  NODE_TYPE_TEXT,
+  RELATION_TEXT,
+} from '@/kg/labels'
+import { groupPeers } from '@/kg/peers'
 
 const NODE_COLOR: Record<string, string> = {
   COURSE: '#5e6ad2',
@@ -31,14 +17,6 @@ const NODE_COLOR: Record<string, string> = {
   CONCEPT: '#3498db',
   SUB_CONCEPT: '#27ae60',
 }
-
-const STATUS_TEXT: Record<string, string> = {
-  CANDIDATE: '候选',
-  PENDING: '待校验',
-  APPROVED: '已确认',
-}
-
-const NODE_CATEGORIES = ['COURSE', 'CHAPTER', 'CONCEPT', 'SUB_CONCEPT']
 
 const courses = ref<CourseView[]>([])
 const courseId = ref<number | null>(null)
@@ -102,40 +80,7 @@ const selectedNode = computed(() =>
 )
 
 /** 选中节点的直接关联按学习语义分组（VZ-3 / VZ-4）。 */
-const peerGroups = computed(() => {
-  const groups: Record<'predecessors' | 'successors' | 'contains' | 'sibling' | 'related', Peer[]> = {
-    predecessors: [],
-    successors: [],
-    contains: [],
-    sibling: [],
-    related: [],
-  }
-  if (!selectedName.value) return groups
-  const byName = new Map(nodes.value.map((n) => [n.name, n]))
-  const seen = new Set<string>()
-  for (const rel of relations.value) {
-    const isSource = rel.source === selectedName.value
-    const isTarget = rel.target === selectedName.value
-    if (!isSource && !isTarget) continue
-    const peerName = isSource ? rel.target : rel.source
-    if (!byName.has(peerName)) continue
-    const dedupe = `${rel.type}-${peerName}`
-    if (seen.has(dedupe)) continue
-    seen.add(dedupe)
-    const peer: Peer = { name: peerName, type: rel.type, direction: isSource ? 'out' : 'in' }
-    if (rel.type === 'PRECEDES') {
-      if (isTarget) groups.predecessors.push(peer)
-      else groups.successors.push(peer)
-    } else if (rel.type === 'CONTAINS') {
-      groups.contains.push(peer)
-    } else if (rel.type === 'SIBLING') {
-      groups.sibling.push(peer)
-    } else {
-      groups.related.push(peer)
-    }
-  }
-  return groups
-})
+const peerGroups = computed(() => groupPeers(nodes.value, relations.value, selectedName.value))
 
 const totalNodes = computed(() => nodes.value.length)
 const totalRelations = computed(() => relations.value.length)
@@ -376,7 +321,7 @@ onBeforeUnmount(() => {
 
           <div class="detail-chips">
             <span class="badge badge-up">{{ NODE_TYPE_TEXT[selectedNode.type] ?? selectedNode.type }}</span>
-            <span class="badge badge-unknown">{{ STATUS_TEXT[selectedNode.status] ?? selectedNode.status }}</span>
+            <span class="badge badge-unknown">{{ KG_STATUS_TEXT[selectedNode.status] ?? selectedNode.status }}</span>
             <span v-if="selectedNode.chapter" class="badge badge-unknown">{{ selectedNode.chapter }}</span>
           </div>
 

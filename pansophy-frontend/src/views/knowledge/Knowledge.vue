@@ -15,26 +15,13 @@ import {
 import { fetchCourses } from '@/api/course'
 import Modal from '@/components/Modal.vue'
 import type { CourseView, KgNodeView, KgRelationView } from '@/api/types'
-
-const NODE_TYPE_TEXT: Record<string, string> = {
-  COURSE: '课程',
-  CHAPTER: '章节',
-  CONCEPT: '知识点',
-  SUB_CONCEPT: '子知识点',
-}
-const RELATION_TEXT: Record<string, string> = {
-  CONTAINS: '包含',
-  PRECEDES: '前驱',
-  SIBLING: '并列',
-  RELATED: '关联',
-}
-const STATUS_TEXT: Record<string, string> = {
-  CANDIDATE: '候选',
-  PENDING: '待校验',
-  APPROVED: '已确认',
-}
-const NODE_TYPES = ['COURSE', 'CHAPTER', 'CONCEPT', 'SUB_CONCEPT']
-const RELATION_TYPES = ['CONTAINS', 'PRECEDES', 'SIBLING', 'RELATED']
+import {
+  KG_STATUS_TEXT,
+  NODE_CATEGORIES,
+  NODE_TYPE_TEXT,
+  RELATION_TYPES,
+  RELATION_TEXT,
+} from '@/kg/labels'
 
 interface NodeForm {
   name: string
@@ -366,7 +353,7 @@ onMounted(() => {
         <input v-model="keyword" class="filter-input" type="text" placeholder="按名称 / 别名搜索" />
         <select v-model="filterType" class="filter-select">
           <option value="">全部类型</option>
-          <option v-for="t in NODE_TYPES" :key="t" :value="t">{{ NODE_TYPE_TEXT[t] }}</option>
+          <option v-for="t in NODE_CATEGORIES" :key="t" :value="t">{{ NODE_TYPE_TEXT[t] }}</option>
         </select>
         <select v-model="filterChapter" class="filter-select">
           <option value="">全部章节</option>
@@ -402,7 +389,7 @@ onMounted(() => {
             <td>{{ node.chapter ?? '—' }}</td>
             <td>
               <span class="badge" :class="node.status === 'APPROVED' ? 'badge-up' : 'badge-unknown'">
-                {{ STATUS_TEXT[node.status] ?? node.status }}
+                {{ KG_STATUS_TEXT[node.status] ?? node.status }}
               </span>
             </td>
             <td class="cell-desc">{{ node.definition ?? '—' }}</td>
@@ -491,7 +478,7 @@ onMounted(() => {
         <label class="field">
           <span class="field-label">类型</span>
           <select v-model="nodeForm.type" class="form-input">
-            <option v-for="t in NODE_TYPES" :key="t" :value="t">{{ NODE_TYPE_TEXT[t] }}</option>
+            <option v-for="t in NODE_CATEGORIES" :key="t" :value="t">{{ NODE_TYPE_TEXT[t] }}</option>
           </select>
         </label>
         <label class="field">

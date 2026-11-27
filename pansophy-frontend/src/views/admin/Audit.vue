@@ -15,6 +15,8 @@ import type {
   OperationLogView,
   PageResult,
 } from '@/api/types'
+import { ACTION_TEXT, AI_SCENE_TEXT, labelOf, toneOf } from '@/admin/labels'
+import { formatDurationMs } from '@/utils/format'
 
 const PAGE_SIZE = 20
 
@@ -37,15 +39,23 @@ const aiUsage = ref<AiUsagePage | null>(null)
 const configs = ref<ConfigView[]>([])
 const error = ref('')
 
-const opQuery = reactive({ action: '', status: '', from: '', to: '' })
+const opQuery = reactive({ userId: '', action: '', status: '', from: '', to: '' })
 const loginQuery = reactive({ username: '', status: '', from: '', to: '' })
-const aiQuery = reactive({ scene: '', from: '', to: '' })
+const aiQuery = reactive({ courseId: '', scene: '', from: '', to: '' })
 const opPage = ref(1)
 const loginPage = ref(1)
 const aiPage = ref(1)
 
 const ACTION_OPTIONS = ['CREATE', 'UPDATE', 'DELETE', 'STATE_CHANGE', 'IMPORT', 'EXPORT', 'EXECUTE']
 const AI_SCENE_OPTIONS = ['QA_ASK', 'QA_CONTINUE']
+
+/** 数字筛选框：空串不传参，非法值回退为 undefined。 */
+function parseId(raw: string): number | undefined {
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  const value = Number(trimmed)
+  return Number.isFinite(value) ? value : undefined
+}
 
 function totalPages(total: number): number {
   return Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -59,6 +69,7 @@ async function loadOperation() {
   opLogs.value = (await fetchOperationLogs({
     page: opPage.value,
     size: PAGE_SIZE,
+    userId: parseId(opQuery.userId),
     action: opQuery.action || undefined,
     status: opQuery.status || undefined,
     from: opQuery.from || undefined,
@@ -81,6 +92,7 @@ async function loadAi() {
   aiUsage.value = (await fetchAiUsage({
     page: aiPage.value,
     size: PAGE_SIZE,
+    courseId: parseId(aiQuery.courseId),
     scene: aiQuery.scene || undefined,
     from: aiQuery.from || undefined,
     to: aiQuery.to || undefined,
@@ -123,10 +135,15 @@ function applyFilter(kind: 'op' | 'login' | 'ai') {
   reloadCurrent()
 }
 
-function statusClass(status: string | null | undefined): string {
-  if (status === 'UP' || status === 'SUCCESS') return 'badge badge-up'
-  if (status === 'DOWN' || status === 'FAILED' || status === 'FAILURE') return 'badge badge-down'
-  return 'badge badge-unknown'
+function badgeClass(status: string | null | undefined): string {
+  return { up: 'badge badge-up', down: 'badge badge-down', unknown: 'badge badge-unknown' }[
+    toneOf(status)
+  ]
+}
+
+function operatorOf(row: OperationLogView): string {
+  if (row.username) return row.username
+  return row.userId != null ? `用户 #${row.userId}` : '未登录 / 系统'
 }
 
 const opTotal = computed(() => opLogs.value?.total ?? 0)
@@ -164,7 +181,7 @@ onMounted(() => {
       <div v-for="dep in health?.dependencies ?? []" :key="dep.name" class="placeholder-card">
         <div class="dep-row">
           <span class="dep-name">{{ dep.name }}</span>
-          <span :class="statusClass(dep.status)">{{ dep.status }}</span>
+          <span :class="badgeClass(dep.status)">{{ dep.status }}</span>
         </div>
         <span class="placeholder-hint">{{ dep.detail ?? '—' }}</span>
       </div>
@@ -175,9 +192,19 @@ onMounted(() => {
   <section v-if="activeTab === 'operation'" class="panel">
     <h2 class="panel-title">操作日志</h2>
     <div class="filter-row">
+      <input
+        v-model="opQuery.userId"
+        class="filter-input narrow"
+        type="text"
+        inputmode="numeric"
+        placeholder="用户 ID"
+        @change="applyFilter('op')"
+      />
       <select v-model="opQuery.action" class="filter-select" @change="applyFilter('op')">
         <option value="">全部动作</option>
-        <option v-for="action in ACTION_OPTIONS" :key="action" :value="action">{{ action }}</option>
+        <option v-for="action in ACTION_OPTIONS" :key="action" :value="action">
+          {{ labelOf(ACTION_TEXT, action) }}
+        </option>
       </select>
       <select v-model="opQuery.status" class="filter-select" @change="applyFilter('op')">
         <option value="">全部结果</option>
@@ -193,23 +220,30 @@ onMounted(() => {
         <tr>
           <th>时间</th>
           <th>操作人</th>
-          <th>模块</th>
-          <th>动作</th>
+          <th>模块 / 动作</th>
           <th>目标</th>
           <th>状态</th>
+          <th>耗时</th>
+          <th>IP</th>
+          <th>错误信息</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="log in opLogs?.records ?? []" :key="log.id">
           <td>{{ log.createdAt ?? '—' }}</td>
-          <td>{{ log.username ?? '—' }}</td>
-          <td>{{ log.module ?? '—' }}</td>
-          <td>{{ log.action ?? '—' }}</td>
-          <td>{{ log.target ?? '—' }}</td>
-          <td><span :class="statusClass(log.status)">{{ log.status ?? '—' }}</span></td>
+          <td>{{ operatorOf(log) }}</td>
+          <td>
+            <div>{{ log.module ?? '—' }}</div>
+            <div class="cell-sub">{{ labelOf(ACTION_TEXT, log.action) }}</div>
+          </td>
+          <td class="cell-target" :title="log.target ?? ''">{{ log.target ?? '—' }}</td>
+          <td><span :class="badgeClass(log.status)">{{ log.status ?? '—' }}</span></td>
+          <td>{{ formatDurationMs(log.durationMs) }}</td>
+          <td>{{ log.ip ?? '—' }}</td>
+          <td class="cell-error" :title="log.errorMsg ?? ''">{{ log.errorMsg ?? '—' }}</td>
         </tr>
         <tr v-if="!(opLogs?.records?.length)">
-          <td colspan="6" class="empty">暂无操作日志</td>
+          <td colspan="8" class="empty">暂无操作日志</td>
         </tr>
       </tbody>
     </table>
@@ -248,9 +282,9 @@ onMounted(() => {
         <tr v-for="log in loginLogs?.records ?? []" :key="log.id">
           <td>{{ log.createdAt ?? '—' }}</td>
           <td>{{ log.username ?? '—' }}</td>
-          <td><span :class="statusClass(log.loginStatus)">{{ log.loginStatus ?? '—' }}</span></td>
+          <td><span :class="badgeClass(log.loginStatus)">{{ log.loginStatus ?? '—' }}</span></td>
           <td>{{ log.ipAddress ?? '—' }}</td>
-          <td>{{ log.failureReason ?? '—' }}</td>
+          <td class="cell-error">{{ log.failureReason ?? '—' }}</td>
         </tr>
         <tr v-if="!(loginLogs?.records?.length)">
           <td colspan="5" class="empty">暂无登录日志</td>
@@ -287,9 +321,19 @@ onMounted(() => {
     </div>
 
     <div class="filter-row">
+      <input
+        v-model="aiQuery.courseId"
+        class="filter-input narrow"
+        type="text"
+        inputmode="numeric"
+        placeholder="课程 ID"
+        @change="applyFilter('ai')"
+      />
       <select v-model="aiQuery.scene" class="filter-select" @change="applyFilter('ai')">
         <option value="">全部场景</option>
-        <option v-for="scene in AI_SCENE_OPTIONS" :key="scene" :value="scene">{{ scene }}</option>
+        <option v-for="scene in AI_SCENE_OPTIONS" :key="scene" :value="scene">
+          {{ labelOf(AI_SCENE_TEXT, scene) }}
+        </option>
       </select>
       <input v-model="aiQuery.from" type="datetime-local" class="filter-input" @change="applyFilter('ai')" />
       <input v-model="aiQuery.to" type="datetime-local" class="filter-input" @change="applyFilter('ai')" />
@@ -301,23 +345,30 @@ onMounted(() => {
         <tr>
           <th>时间</th>
           <th>场景</th>
-          <th>提供方</th>
-          <th>模型</th>
+          <th>课程</th>
+          <th>提供方 / 模型</th>
           <th>输入 / 输出 token</th>
+          <th>耗时</th>
           <th>结果</th>
+          <th>错误信息</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="log in aiUsage?.page.records ?? []" :key="log.id">
           <td>{{ log.createdAt ?? '—' }}</td>
-          <td>{{ log.scene ?? '—' }}</td>
-          <td>{{ log.provider ?? '—' }}</td>
-          <td>{{ log.model ?? '—' }}</td>
+          <td>{{ labelOf(AI_SCENE_TEXT, log.scene) }}</td>
+          <td>{{ log.courseId != null ? `#${log.courseId}` : '—' }}</td>
+          <td>
+            <div>{{ log.provider ?? '—' }}</div>
+            <div class="cell-sub">{{ log.model ?? '—' }}</div>
+          </td>
           <td>{{ log.promptTokens ?? 0 }} / {{ log.completionTokens ?? 0 }}</td>
+          <td>{{ formatDurationMs(log.durationMs) }}</td>
           <td><span :class="log.success === 1 ? 'badge badge-up' : 'badge badge-down'">{{ log.success === 1 ? '成功' : '失败' }}</span></td>
+          <td class="cell-error" :title="log.errorMsg ?? ''">{{ log.errorMsg ?? '—' }}</td>
         </tr>
         <tr v-if="!(aiUsage?.page.records?.length)">
-          <td colspan="6" class="empty">暂无 AI 调用记录</td>
+          <td colspan="8" class="empty">暂无 AI 调用记录</td>
         </tr>
       </tbody>
     </table>
@@ -405,6 +456,24 @@ onMounted(() => {
   font-family: var(--font-sans);
   background: var(--color-panel);
   color: var(--text-primary);
+}
+
+.filter-input.narrow {
+  width: 120px;
+}
+
+.cell-sub {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.cell-target {
+  max-width: 220px;
+}
+
+.cell-error {
+  max-width: 220px;
+  color: var(--text-muted);
 }
 
 .usage-table {
