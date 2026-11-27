@@ -2,7 +2,8 @@
 
 首版口径：
 - 一次性请求返回完整答案 + 溯源条目；SSE 流式输出在联调阶段补充（LlmClient 协议已留扩展位）；
-- 文本块与图谱子图均无命中时，不调用模型，直接返回保守回答，避免脱离课程范围发挥；
+- 限定课程（`course_ref` / `course_id` 均非空）且文本块与图谱子图均无命中时，不调用模型，直接返回保守回答，避免脱离课程范围发挥；
+- 通识问答（未限定课程）即使无检索命中仍调用模型，按通识提示口径回答一般知识，不得冒充课程资料结论；
 - 对话模型不可达时抛 :class:`LlmUnavailableError`，由路由层转明确不可用语义，不伪装成功；
 - 图谱存储降级时链路仍可纯文本作答，响应标注 ``DEGRADED``。
 """
@@ -84,9 +85,11 @@ class QaService:
         )
         graph = self._graph_builder.build(question, course_ref or "")
         citations = extract_citations(hits, graph)
+        general_knowledge = course_ref is None and course_id is None
 
-        # 依据不足：文本与图谱均无命中，不调用模型，直接保守回答。
-        if not hits and graph.is_empty:
+        # 限定课程且依据不足：文本与图谱均无命中，不调用模型，直接保守回答。
+        # 通识问答不套用该限制，否则"你是谁"这类常识问题也会被误拒答。
+        if not hits and graph.is_empty and not general_knowledge:
             return QaResult(
                 answer=self._fallback_answer,
                 citations=[],
@@ -101,7 +104,7 @@ class QaService:
 
         messages = assemble_messages(
             question, hits, graph, history,
-            general_knowledge=not course_ref,
+            general_knowledge=general_knowledge,
         )
         answer_text = self._llm.chat(
             messages,

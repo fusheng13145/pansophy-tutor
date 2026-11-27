@@ -102,6 +102,20 @@ def test_fallback_answer_when_no_evidence_without_calling_llm():
     assert llm.messages == []
 
 
+def test_general_question_without_hits_still_calls_llm():
+    """通识问答无检索命中时不能直接拒答，应按通识口径交给模型。"""
+    graph = GraphContext()
+    llm = _FakeLlm("我是泛知助教，可以回答课程学习与一般常识问题。")
+
+    result = _service([], graph, llm).answer("你是谁")
+
+    assert result.used_llm is True
+    assert result.answer == "我是泛知助教，可以回答课程学习与一般常识问题。"
+    assert len(llm.messages) == 1
+    assert "未限定具体课程" in llm.messages[0][0]["content"]
+    assert llm.messages[0][1]["content"].endswith("问题：你是谁")
+
+
 def test_degraded_mode_when_graph_store_unavailable():
     hits = [_hit("c1", "传输层负责端到端通信", {"doc": "教材.pdf", "section": "5.1"})]
     graph = GraphContext(degraded=True)
