@@ -6,8 +6,8 @@
 
 | 条件 | 状态 |
 | --- | --- |
-| 标注表结构 | 已就绪（`kg_annotation_template.csv`，含样本编号与知识域列） |
-| 抽样与判定口径 | 已就绪（本文件） |
+| 标注表结构 | 已就绪（`kg_annotation_template.csv`，含 `sample_id / domain / level` 列） |
+| 抽样与判定口径 | 已就绪（本文件 + `python -m eval sample`） |
 | 图谱候选入库（Neo4j `:KnowledgeNode` / `:RELATES`） | **未就绪**：当前 `:KnowledgeNode` 计数为 0 |
 | T2.4 校验闭环 | 已实现，回流接口可用 |
 
@@ -30,10 +30,16 @@ RETURN s.name AS relation_source, type(r) AS relation_type, t.name AS relation_t
 
 2. 自动重复检测（入库前全量执行，不抽样）：
    - 名称归一：转小写、去空白与标点、全角转半角；
-   - 别名相交：取定义中首个括号内的别名，与归一名比较，相交即视为疑似重复；
-   - 疑似重复条目全部进入标注，标 `relation_type=其他` 并在 `disagreement` 注明“疑似重复”，不直接删除。
+   - 取定义中首个括号内的别名，按“名称 ↔ 名称/别名”互查：待检名称等于已保留名称或已保留别名，或待检别名等于已保留名称，即视为疑似重复；仅共享同一通用别名（如两条都写“（别名）”）不合并；
+   - 疑似重复条目保留进批次并标 `duplicate_of`，不静默删除，判定后合并或保留别名。
 
-3. 抽样只针对去重后的候选池；确认入库前的候选优先纳入，避免只抽到已清洗过的“干净样本”。
+3. 抽样只针对去重后的候选池；确认入库前的候选优先纳入，避免只抽到已清洗过的“干净样本”。导出与抽样统一走 CLI：
+
+```powershell
+.venv\Scripts\python.exe -m eval sample --candidates candidates.jsonl --out eval/results/kg_batch.csv
+```
+
+候选 JSONL 每行 `kind=node` 需 `node_id / name / chapter / domain`（`definition` 可选，用于别名去重）；`kind=relation` 需 `relation_type / relation_source / relation_target / domain`。工具输出批次 CSV、分布摘要与缺口，`--node-total / --relation-total / --seed` 可覆写默认 200 / 90 / 20261127。
 
 ## 3. 分层抽样配额
 
@@ -49,9 +55,10 @@ RETURN s.name AS relation_source, type(r) AS relation_type, t.name AS relation_t
 | 应用层 | 32 | 14 |
 | 合计 | 200 | 90 |
 
-- 某域候选不足配额时全取，缺口按其余域候选余量比例补足，实际分布写入标注批次说明，不强行凑数。
+- 某域候选不足配额时全取，缺口按其余域候选余量比例重分配，实际分布写入标注批次说明，不强行凑数。
+- 域内按章节粒度 `level`（1 章 / 2 节 / 3 知识点，由 chapter 编号推断）以 3:4:3 二次分配；`level` 列随批次输出，便于核对配额而非事后补填。
 - 关系按类型分层：`CONTAINS` 45、`PRECEDES` 25、`SIBLING` 10、`RELATED` 10。
-- 抽样用固定随机种子（建议 20261127），保证可复现；抽样脚本或 Cypher 的 `ORDER BY` + 取模方式需在批次说明中记录。
+- 抽样用固定随机种子（默认 20261127），由 `python -m eval sample` 统一执行，保证可复现；实际分布与缺口写入摘要 JSON 随批次归档。
 
 样本量说明：n=200 时，若观测准确率 0.90，95% 置信区间约 0.85~0.94；若观测 0.85，区间约 0.80~0.90。因此结论以区间下限表述——下限不低于 85% 才记为达标，区间跨过阈值时只报“未达判定精度，需扩样”，不对外宣称达标。
 
@@ -73,9 +80,16 @@ RETURN s.name AS relation_source, type(r) AS relation_type, t.name AS relation_t
 ## 5. 一致率与结论
 
 - 单条多数票：三票中 ≥2 票同一档位即为该条判定；三票全不同记为“无多数”，进入仲裁。
-- 知识点准确率 = 多数票为 `✓` 的条数 ÷ 知识点标注总数；关系准确率同理，两者分别统计、不合并。
-- `△` 不计为正确；`✗` 与“无多数”均计为不正确。
-- 报告须同时给出样本量、各域分布、置信区间与不一致条目清单；样本不足时标注为小样本定性结论。
+- 知识点准确率 = 多数票为 `✓` 的条数 ÷ 知识点有效标注总数；关系准确率同理，两者分别统计、不合并。
+- `△` 不计为正确；`✗` 与“无多数”均计为不正确；三列任一未填的条目不进分母，单列“未填齐”。
+- 同期报告 Wilson 95% 置信区间与三人 Fleiss κ：κ 仅作一致度证据（全票同档按 1.0 报告并注明口径），不替代准确率；κ 偏低先查档位边界再扩样。
+- 统计统一走 CLI，避免手工算错分母：
+
+```powershell
+.venv\Scripts\python.exe -m eval stats --annotations eval/results/kg_batch.csv
+```
+
+- 报告须同时给出样本量、各域分布、置信区间、κ 与不一致条目清单；样本不足时标注为小样本定性结论。
 
 ## 6. 分歧仲裁与回流
 
