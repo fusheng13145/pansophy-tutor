@@ -1,7 +1,8 @@
 package com.pansophy.tutor.kb.storage;
 
 /**
- * 文件存储抽象：首版本地文件系统兜底，后续可切换 MinIO；业务层只依赖该接口，不感知落盘位置。
+ * 文件存储抽象：生产走 MinIO 对象存储，开发 / 离线环境落本地目录；由
+ * {@code app.storage.provider} 选择实现，业务层只依赖该接口。
  */
 public interface StorageService {
 

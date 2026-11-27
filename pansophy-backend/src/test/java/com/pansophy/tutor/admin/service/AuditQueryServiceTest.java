@@ -6,10 +6,12 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pansophy.tutor.admin.dto.AiUsagePage;
 import com.pansophy.tutor.admin.dto.AiUsageSummary;
+import com.pansophy.tutor.admin.dto.ConfigView;
 import com.pansophy.tutor.admin.dto.LoginLogView;
 import com.pansophy.tutor.admin.dto.OperationLogView;
 import com.pansophy.tutor.admin.entity.AiCallLog;
 import com.pansophy.tutor.admin.entity.OperationLog;
+import com.pansophy.tutor.admin.entity.SystemConfig;
 import com.pansophy.tutor.admin.mapper.AiCallLogMapper;
 import com.pansophy.tutor.admin.mapper.OperationLogMapper;
 import com.pansophy.tutor.admin.mapper.SystemConfigMapper;
@@ -29,6 +31,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -43,18 +46,21 @@ class AuditQueryServiceTest {
     private OperationLogMapper operationLogMapper;
     private LoginLogMapper loginLogMapper;
     private AiCallLogMapper aiCallLogMapper;
+    private SystemConfigMapper systemConfigMapper;
     private AuditQueryService service;
 
     @BeforeEach
     void setUp() {
         registerTableInfo(OperationLog.class);
         registerTableInfo(LoginLog.class);
+        registerTableInfo(SystemConfig.class);
         operationLogMapper = mock(OperationLogMapper.class);
         loginLogMapper = mock(LoginLogMapper.class);
         aiCallLogMapper = mock(AiCallLogMapper.class);
+        systemConfigMapper = mock(SystemConfigMapper.class);
         service = new AuditQueryService(
                 operationLogMapper, loginLogMapper, aiCallLogMapper,
-                mock(SystemConfigMapper.class), mock(DataSource.class),
+                systemConfigMapper, mock(DataSource.class),
                 mock(StringRedisTemplate.class), mock(EngineClient.class));
     }
 
@@ -71,6 +77,39 @@ class AuditQueryServiceTest {
         entry.setSuccess(success);
         entry.setPromptTokens(prompt);
         entry.setCompletionTokens(completion);
+        return entry;
+    }
+
+    @Test
+    void configsMapPublicValuesAndMaskSensitiveOrPrivateOnes() {
+        SystemConfig publicItem = config("app.model.provider", "ollama", "model", 1);
+        SystemConfig secret = config("app.jwt.secret", "plain-secret", "security", 1);
+        SystemConfig privateItem = config("app.feature.beta", "on", "feature", 0);
+        when(systemConfigMapper.selectList(any())).thenReturn(List.of(publicItem, secret, privateItem));
+
+        List<ConfigView> views = service.configs();
+
+        assertEquals(3, views.size());
+        assertEquals("ollama", views.get(0).value());
+        assertNull(views.get(1).value(), "敏感键值不得回显");
+        assertNull(views.get(2).value(), "非公开配置不回显值");
+    }
+
+    @Test
+    void configsEmptyDatasetYieldsEmptyList() {
+        when(systemConfigMapper.selectList(any())).thenReturn(List.of());
+
+        assertTrue(service.configs().isEmpty());
+    }
+
+    private SystemConfig config(String key, String value, String group, int isPublic) {
+        SystemConfig entry = new SystemConfig();
+        entry.setConfigKey(key);
+        entry.setConfigValue(value);
+        entry.setConfigGroup(group);
+        entry.setConfigType("string");
+        entry.setDescription(key);
+        entry.setIsPublic(isPublic);
         return entry;
     }
 

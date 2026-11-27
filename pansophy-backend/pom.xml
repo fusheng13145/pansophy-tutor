@@ -25,6 +25,8 @@
         <jjwt.version>0.12.6</jjwt.version>
         <springdoc.version>2.8.17</springdoc.version>
         <minio.version>8.6.0</minio.version>
+        <!-- MinIO 8.6 传递的 okhttp 5 为 KMP 元数据 jar，Maven 需显式补 okhttp-jvm 才能加载类 -->
+        <okhttp.version>5.1.0</okhttp.version>
         <lombok.version>1.18.48</lombok.version>
     </properties>
 
@@ -99,6 +101,11 @@
             <groupId>io.minio</groupId>
             <artifactId>minio</artifactId>
             <version>${minio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp-jvm</artifactId>
+            <version>${okhttp.version}</version>
         </dependency>
 
         <!-- 接口文档 -->
