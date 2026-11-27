@@ -298,3 +298,41 @@ export interface KgNodeGraph {
 export interface KgRelationGraph {
   relations: KgRelationView[]
 }
+
+/** 知识点新增请求（CR-2）。 */
+export interface KgNodeCreatePayload {
+  name: string
+  definition?: string | null
+  type?: string | null
+  aliases?: string[]
+  chapter?: string | null
+  chapterRef?: string | null
+}
+
+/** 知识点编辑请求（CR-3）。 */
+export interface KgNodeUpdatePayload {
+  newName?: string | null
+  definition?: string | null
+  aliases?: string[]
+  chapter?: string | null
+}
+
+/** 同义 / 重复知识点合并请求（CR-3）。 */
+export interface KgMergePayload {
+  primary: string
+  duplicates: string[]
+}
+
+/** 关系新增 / 编辑请求（CR-6）。 */
+export interface KgRelationPayload {
+  source: string
+  target: string
+  type?: string | null
+  rawLabel?: string | null
+  confidence?: number | null
+}
+
+/** 知识点状态流转请求：CANDIDATE / PENDING / APPROVED。 */
+export interface KgStatusPayload {
+  status: string
+}

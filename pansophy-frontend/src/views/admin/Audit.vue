@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   fetchAiUsage,
   fetchConfigs,
@@ -15,7 +15,8 @@ import type {
   OperationLogView,
   PageResult,
 } from '@/api/types'
-const error = ref('')
+
+const PAGE_SIZE = 20
 
 const tabs = [
   { key: 'health', label: '健康状态' },
@@ -34,21 +35,56 @@ const opLogs = ref<PageResult<OperationLogView> | null>(null)
 const loginLogs = ref<PageResult<LoginLogView> | null>(null)
 const aiUsage = ref<AiUsagePage | null>(null)
 const configs = ref<ConfigView[]>([])
+const error = ref('')
+
+const opQuery = reactive({ action: '', status: '', from: '', to: '' })
+const loginQuery = reactive({ username: '', status: '', from: '', to: '' })
+const aiQuery = reactive({ scene: '', from: '', to: '' })
+const opPage = ref(1)
+const loginPage = ref(1)
+const aiPage = ref(1)
+
+const ACTION_OPTIONS = ['CREATE', 'UPDATE', 'DELETE', 'STATE_CHANGE', 'IMPORT', 'EXPORT', 'EXECUTE']
+const AI_SCENE_OPTIONS = ['QA_ASK', 'QA_CONTINUE']
+
+function totalPages(total: number): number {
+  return Math.max(1, Math.ceil(total / PAGE_SIZE))
+}
 
 async function loadHealth() {
   health.value = (await fetchHealth()).data
 }
 
 async function loadOperation() {
-  opLogs.value = (await fetchOperationLogs({ page: 1, size: 20 })).data
+  opLogs.value = (await fetchOperationLogs({
+    page: opPage.value,
+    size: PAGE_SIZE,
+    action: opQuery.action || undefined,
+    status: opQuery.status || undefined,
+    from: opQuery.from || undefined,
+    to: opQuery.to || undefined,
+  })).data
 }
 
 async function loadLogin() {
-  loginLogs.value = (await fetchLoginLogs({ page: 1, size: 20 })).data
+  loginLogs.value = (await fetchLoginLogs({
+    page: loginPage.value,
+    size: PAGE_SIZE,
+    username: loginQuery.username || undefined,
+    status: loginQuery.status || undefined,
+    from: loginQuery.from || undefined,
+    to: loginQuery.to || undefined,
+  })).data
 }
 
 async function loadAi() {
-  aiUsage.value = (await fetchAiUsage({ page: 1, size: 20 })).data
+  aiUsage.value = (await fetchAiUsage({
+    page: aiPage.value,
+    size: PAGE_SIZE,
+    scene: aiQuery.scene || undefined,
+    from: aiQuery.from || undefined,
+    to: aiQuery.to || undefined,
+  })).data
 }
 
 async function loadConfigs() {
@@ -76,11 +112,26 @@ function switchTab(tab: TabKey) {
   }
 }
 
+function reloadCurrent() {
+  void load(activeTab.value)
+}
+
+function applyFilter(kind: 'op' | 'login' | 'ai') {
+  if (kind === 'op') opPage.value = 1
+  else if (kind === 'login') loginPage.value = 1
+  else aiPage.value = 1
+  reloadCurrent()
+}
+
 function statusClass(status: string | null | undefined): string {
-  if (status === 'UP') return 'badge badge-up'
-  if (status === 'DOWN') return 'badge badge-down'
+  if (status === 'UP' || status === 'SUCCESS') return 'badge badge-up'
+  if (status === 'DOWN' || status === 'FAILED' || status === 'FAILURE') return 'badge badge-down'
   return 'badge badge-unknown'
 }
+
+const opTotal = computed(() => opLogs.value?.total ?? 0)
+const loginTotal = computed(() => loginLogs.value?.total ?? 0)
+const aiTotal = computed(() => aiUsage.value?.page.total ?? 0)
 
 onMounted(() => {
   loaded.add('health')
@@ -94,166 +145,216 @@ onMounted(() => {
   <p v-if="error" class="form-error">{{ error }}</p>
 
   <nav class="tab-bar">
-        <button
-          v-for="tab in tabs"
-          :key="tab.key"
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === tab.key }"
-          @click="switchTab(tab.key)"
-        >
-          {{ tab.label }}
-        </button>
-      </nav>
+    <button
+      v-for="tab in tabs"
+      :key="tab.key"
+      type="button"
+      class="tab-btn"
+      :class="{ active: activeTab === tab.key }"
+      @click="switchTab(tab.key)"
+    >
+      {{ tab.label }}
+    </button>
+  </nav>
 
-      <!-- 健康状态 -->
-      <section v-if="activeTab === 'health'" class="panel">
-        <h2 class="panel-title">依赖健康状态</h2>
-        <div class="card-grid">
-          <div v-for="dep in health?.dependencies ?? []" :key="dep.name" class="placeholder-card">
-            <div class="dep-row">
-              <span class="dep-name">{{ dep.name }}</span>
-              <span :class="statusClass(dep.status)">{{ dep.status }}</span>
-            </div>
-            <span class="placeholder-hint">{{ dep.detail ?? '—' }}</span>
-          </div>
+  <!-- 健康状态 -->
+  <section v-if="activeTab === 'health'" class="panel">
+    <h2 class="panel-title">依赖健康状态</h2>
+    <div class="card-grid">
+      <div v-for="dep in health?.dependencies ?? []" :key="dep.name" class="placeholder-card">
+        <div class="dep-row">
+          <span class="dep-name">{{ dep.name }}</span>
+          <span :class="statusClass(dep.status)">{{ dep.status }}</span>
         </div>
-      </section>
+        <span class="placeholder-hint">{{ dep.detail ?? '—' }}</span>
+      </div>
+    </div>
+  </section>
 
-      <!-- 操作日志 -->
-      <section v-if="activeTab === 'operation'" class="panel">
-        <h2 class="panel-title">操作日志</h2>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>时间</th>
-              <th>操作人</th>
-              <th>模块</th>
-              <th>动作</th>
-              <th>目标</th>
-              <th>状态</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="log in opLogs?.records ?? []" :key="log.id">
-              <td>{{ log.createdAt ?? '—' }}</td>
-              <td>{{ log.username ?? '—' }}</td>
-              <td>{{ log.module ?? '—' }}</td>
-              <td>{{ log.action ?? '—' }}</td>
-              <td>{{ log.target ?? '—' }}</td>
-              <td>{{ log.status ?? '—' }}</td>
-            </tr>
-            <tr v-if="!(opLogs?.records?.length)">
-              <td colspan="6" class="empty">暂无操作日志</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+  <!-- 操作日志 -->
+  <section v-if="activeTab === 'operation'" class="panel">
+    <h2 class="panel-title">操作日志</h2>
+    <div class="filter-row">
+      <select v-model="opQuery.action" class="filter-select" @change="applyFilter('op')">
+        <option value="">全部动作</option>
+        <option v-for="action in ACTION_OPTIONS" :key="action" :value="action">{{ action }}</option>
+      </select>
+      <select v-model="opQuery.status" class="filter-select" @change="applyFilter('op')">
+        <option value="">全部结果</option>
+        <option value="SUCCESS">成功</option>
+        <option value="FAILED">失败</option>
+      </select>
+      <input v-model="opQuery.from" type="datetime-local" class="filter-input" @change="applyFilter('op')" />
+      <input v-model="opQuery.to" type="datetime-local" class="filter-input" @change="applyFilter('op')" />
+      <button class="btn btn-ghost" type="button" @click="reloadCurrent">刷新</button>
+    </div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>操作人</th>
+          <th>模块</th>
+          <th>动作</th>
+          <th>目标</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="log in opLogs?.records ?? []" :key="log.id">
+          <td>{{ log.createdAt ?? '—' }}</td>
+          <td>{{ log.username ?? '—' }}</td>
+          <td>{{ log.module ?? '—' }}</td>
+          <td>{{ log.action ?? '—' }}</td>
+          <td>{{ log.target ?? '—' }}</td>
+          <td><span :class="statusClass(log.status)">{{ log.status ?? '—' }}</span></td>
+        </tr>
+        <tr v-if="!(opLogs?.records?.length)">
+          <td colspan="6" class="empty">暂无操作日志</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pager">
+      <button class="btn btn-ghost mini" type="button" :disabled="opPage <= 1" @click="opPage--; loadOperation()">上一页</button>
+      <span>第 {{ opPage }} / {{ totalPages(opTotal) }} 页 · 共 {{ opTotal }} 条</span>
+      <button class="btn btn-ghost mini" type="button" :disabled="opPage >= totalPages(opTotal)" @click="opPage++; loadOperation()">下一页</button>
+    </div>
+  </section>
 
-      <!-- 登录日志 -->
-      <section v-if="activeTab === 'login'" class="panel">
-        <h2 class="panel-title">登录日志</h2>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>时间</th>
-              <th>账号</th>
-              <th>结果</th>
-              <th>来源 IP</th>
-              <th>原因</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="log in loginLogs?.records ?? []" :key="log.id">
-              <td>{{ log.createdAt ?? '—' }}</td>
-              <td>{{ log.username ?? '—' }}</td>
-              <td>{{ log.loginStatus ?? '—' }}</td>
-              <td>{{ log.ipAddress ?? '—' }}</td>
-              <td>{{ log.failureReason ?? '—' }}</td>
-            </tr>
-            <tr v-if="!(loginLogs?.records?.length)">
-              <td colspan="5" class="empty">暂无登录日志</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+  <!-- 登录日志 -->
+  <section v-if="activeTab === 'login'" class="panel">
+    <h2 class="panel-title">登录日志</h2>
+    <div class="filter-row">
+      <input v-model="loginQuery.username" class="filter-input" type="text" placeholder="账号" @change="applyFilter('login')" />
+      <select v-model="loginQuery.status" class="filter-select" @change="applyFilter('login')">
+        <option value="">全部结果</option>
+        <option value="SUCCESS">成功</option>
+        <option value="FAILURE">失败</option>
+      </select>
+      <input v-model="loginQuery.from" type="datetime-local" class="filter-input" @change="applyFilter('login')" />
+      <input v-model="loginQuery.to" type="datetime-local" class="filter-input" @change="applyFilter('login')" />
+      <button class="btn btn-ghost" type="button" @click="reloadCurrent">刷新</button>
+    </div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>账号</th>
+          <th>结果</th>
+          <th>来源 IP</th>
+          <th>原因</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="log in loginLogs?.records ?? []" :key="log.id">
+          <td>{{ log.createdAt ?? '—' }}</td>
+          <td>{{ log.username ?? '—' }}</td>
+          <td><span :class="statusClass(log.loginStatus)">{{ log.loginStatus ?? '—' }}</span></td>
+          <td>{{ log.ipAddress ?? '—' }}</td>
+          <td>{{ log.failureReason ?? '—' }}</td>
+        </tr>
+        <tr v-if="!(loginLogs?.records?.length)">
+          <td colspan="5" class="empty">暂无登录日志</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pager">
+      <button class="btn btn-ghost mini" type="button" :disabled="loginPage <= 1" @click="loginPage--; loadLogin()">上一页</button>
+      <span>第 {{ loginPage }} / {{ totalPages(loginTotal) }} 页 · 共 {{ loginTotal }} 条</span>
+      <button class="btn btn-ghost mini" type="button" :disabled="loginPage >= totalPages(loginTotal)" @click="loginPage++; loadLogin()">下一页</button>
+    </div>
+  </section>
 
-      <!-- AI 用量 -->
-      <section v-if="activeTab === 'ai'" class="panel">
-        <h2 class="panel-title">AI 用量汇总</h2>
-        <div class="card-grid">
-          <div class="placeholder-card">
-            <span class="placeholder-hint">总调用</span>
-            <strong>{{ aiUsage?.summary.totalCalls ?? 0 }}</strong>
-          </div>
-          <div class="placeholder-card">
-            <span class="placeholder-hint">成功 / 失败</span>
-            <strong>{{ aiUsage?.summary.successCalls ?? 0 }} / {{ aiUsage?.summary.failedCalls ?? 0 }}</strong>
-          </div>
-          <div class="placeholder-card">
-            <span class="placeholder-hint">输入 token</span>
-            <strong>{{ aiUsage?.summary.totalPromptTokens ?? 0 }}</strong>
-          </div>
-          <div class="placeholder-card">
-            <span class="placeholder-hint">输出 token</span>
-            <strong>{{ aiUsage?.summary.totalCompletionTokens ?? 0 }}</strong>
-          </div>
-        </div>
+  <!-- AI 用量 -->
+  <section v-if="activeTab === 'ai'" class="panel">
+    <h2 class="panel-title">AI 用量汇总</h2>
+    <div class="card-grid">
+      <div class="placeholder-card">
+        <span class="placeholder-hint">总调用</span>
+        <strong>{{ aiUsage?.summary.totalCalls ?? 0 }}</strong>
+      </div>
+      <div class="placeholder-card">
+        <span class="placeholder-hint">成功 / 失败</span>
+        <strong>{{ aiUsage?.summary.successCalls ?? 0 }} / {{ aiUsage?.summary.failedCalls ?? 0 }}</strong>
+      </div>
+      <div class="placeholder-card">
+        <span class="placeholder-hint">输入 token</span>
+        <strong>{{ aiUsage?.summary.totalPromptTokens ?? 0 }}</strong>
+      </div>
+      <div class="placeholder-card">
+        <span class="placeholder-hint">输出 token</span>
+        <strong>{{ aiUsage?.summary.totalCompletionTokens ?? 0 }}</strong>
+      </div>
+    </div>
 
-        <table class="data-table usage-table">
-          <thead>
-            <tr>
-              <th>时间</th>
-              <th>场景</th>
-              <th>提供方</th>
-              <th>模型</th>
-              <th>输入 / 输出 token</th>
-              <th>结果</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="log in aiUsage?.page.records ?? []" :key="log.id">
-              <td>{{ log.createdAt ?? '—' }}</td>
-              <td>{{ log.scene ?? '—' }}</td>
-              <td>{{ log.provider ?? '—' }}</td>
-              <td>{{ log.model ?? '—' }}</td>
-              <td>{{ log.promptTokens ?? 0 }} / {{ log.completionTokens ?? 0 }}</td>
-              <td>{{ log.success === 1 ? '成功' : '失败' }}</td>
-            </tr>
-            <tr v-if="!(aiUsage?.page.records?.length)">
-              <td colspan="6" class="empty">暂无 AI 调用记录</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+    <div class="filter-row">
+      <select v-model="aiQuery.scene" class="filter-select" @change="applyFilter('ai')">
+        <option value="">全部场景</option>
+        <option v-for="scene in AI_SCENE_OPTIONS" :key="scene" :value="scene">{{ scene }}</option>
+      </select>
+      <input v-model="aiQuery.from" type="datetime-local" class="filter-input" @change="applyFilter('ai')" />
+      <input v-model="aiQuery.to" type="datetime-local" class="filter-input" @change="applyFilter('ai')" />
+      <button class="btn btn-ghost" type="button" @click="reloadCurrent">刷新</button>
+    </div>
 
-      <!-- 系统配置 -->
-      <section v-if="activeTab === 'config'" class="panel">
-        <h2 class="panel-title">系统配置</h2>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>配置键</th>
-              <th>分组</th>
-              <th>类型</th>
-              <th>说明</th>
-              <th>值</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in configs" :key="item.configKey">
-              <td>{{ item.configKey }}</td>
-              <td>{{ item.configGroup ?? '—' }}</td>
-              <td>{{ item.configType ?? '—' }}</td>
-              <td>{{ item.description ?? '—' }}</td>
-              <td>{{ item.value ?? '••••' }}</td>
-            </tr>
-            <tr v-if="!configs.length">
-              <td colspan="5" class="empty">暂无系统配置</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+    <table class="data-table usage-table">
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>场景</th>
+          <th>提供方</th>
+          <th>模型</th>
+          <th>输入 / 输出 token</th>
+          <th>结果</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="log in aiUsage?.page.records ?? []" :key="log.id">
+          <td>{{ log.createdAt ?? '—' }}</td>
+          <td>{{ log.scene ?? '—' }}</td>
+          <td>{{ log.provider ?? '—' }}</td>
+          <td>{{ log.model ?? '—' }}</td>
+          <td>{{ log.promptTokens ?? 0 }} / {{ log.completionTokens ?? 0 }}</td>
+          <td><span :class="log.success === 1 ? 'badge badge-up' : 'badge badge-down'">{{ log.success === 1 ? '成功' : '失败' }}</span></td>
+        </tr>
+        <tr v-if="!(aiUsage?.page.records?.length)">
+          <td colspan="6" class="empty">暂无 AI 调用记录</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pager">
+      <button class="btn btn-ghost mini" type="button" :disabled="aiPage <= 1" @click="aiPage--; loadAi()">上一页</button>
+      <span>第 {{ aiPage }} / {{ totalPages(aiTotal) }} 页 · 共 {{ aiTotal }} 条</span>
+      <button class="btn btn-ghost mini" type="button" :disabled="aiPage >= totalPages(aiTotal)" @click="aiPage++; loadAi()">下一页</button>
+    </div>
+  </section>
+
+  <!-- 系统配置 -->
+  <section v-if="activeTab === 'config'" class="panel">
+    <h2 class="panel-title">系统配置</h2>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>配置键</th>
+          <th>分组</th>
+          <th>类型</th>
+          <th>说明</th>
+          <th>值</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="item in configs" :key="item.configKey">
+          <td>{{ item.configKey }}</td>
+          <td>{{ item.configGroup ?? '—' }}</td>
+          <td>{{ item.configType ?? '—' }}</td>
+          <td>{{ item.description ?? '—' }}</td>
+          <td>{{ item.value ?? '••••' }}</td>
+        </tr>
+        <tr v-if="!configs.length">
+          <td colspan="5" class="empty">暂无系统配置</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
 </template>
 
 <style scoped>
@@ -286,8 +387,43 @@ onMounted(() => {
   color: #ffffff;
 }
 
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: var(--spacing-12);
+}
+
+.filter-input,
+.filter-select {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-family: var(--font-sans);
+  background: var(--color-panel);
+  color: var(--text-primary);
+}
+
 .usage-table {
-  margin-top: var(--spacing-20);
+  margin-top: var(--spacing-16);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: var(--spacing-12);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.mini {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .dep-row {
@@ -299,5 +435,11 @@ onMounted(() => {
 .dep-name {
   font-size: 15px;
   font-weight: 500;
+}
+
+.empty {
+  color: var(--text-faint);
+  text-align: center;
+  padding: 24px 0;
 }
 </style>
