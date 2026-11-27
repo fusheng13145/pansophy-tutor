@@ -40,19 +40,22 @@ public class ChunkUploadService {
     private final CourseService courseService;
     private final DocumentService documentService;
     private final OperationLogWriter auditWriter;
+    private final UploadSessionFailureRecorder failureRecorder;
 
     public ChunkUploadService(DocumentUploadSessionMapper sessionMapper,
                               DocumentUploadChunkMapper chunkMapper,
                               StorageService storageService,
                               CourseService courseService,
                               DocumentService documentService,
-                              OperationLogWriter auditWriter) {
+                              OperationLogWriter auditWriter,
+                              UploadSessionFailureRecorder failureRecorder) {
         this.sessionMapper = sessionMapper;
         this.chunkMapper = chunkMapper;
         this.storageService = storageService;
         this.courseService = courseService;
         this.documentService = documentService;
         this.auditWriter = auditWriter;
+        this.failureRecorder = failureRecorder;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -64,7 +67,8 @@ public class ChunkUploadService {
                 || request.fileSize() > DocumentService.MAX_CHUNKED_FILE_SIZE) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "文件大小需在 200MB 以内");
         }
-        String suffix = suffixOf(request.fileName());
+        String safeName = UploadIntegrity.sanitizeFileName(request.fileName());
+        String suffix = UploadIntegrity.suffixOf(safeName);
         if (!ALLOWED_SUFFIXES.contains(suffix)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "仅支持 PDF、DOCX、TXT 格式");
         }
@@ -79,7 +83,7 @@ public class ChunkUploadService {
         DocumentUploadSession session = new DocumentUploadSession();
         session.setCourseId(request.courseId());
         session.setChapterId(chapterId);
-        session.setFileName(request.fileName());
+        session.setFileName(safeName);
         session.setFileSize(request.fileSize());
         session.setFileType(suffix.toUpperCase(Locale.ROOT));
         session.setChunkSize(chunkSize);
@@ -90,7 +94,7 @@ public class ChunkUploadService {
         sessionMapper.insert(session);
 
         auditWriter.recordSuccess("KB", "IMPORT", "DOCUMENT_UPLOAD", String.valueOf(session.getId()),
-                "POST /api/v1/documents/uploads", "初始化分片上传：" + request.fileName());
+                "POST /api/v1/documents/uploads", "初始化分片上传：" + safeName);
         return view(session);
     }
 
@@ -131,6 +135,7 @@ public class ChunkUploadService {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "读取分片失败");
         }
         String objectKey = storageService.store("chunk-" + chunkIndex, content);
+        String digest = UploadIntegrity.sha256(content);
 
         DocumentUploadChunk existing = chunkMapper.selectOne(
                 new LambdaQueryWrapper<DocumentUploadChunk>()
@@ -143,11 +148,13 @@ public class ChunkUploadService {
                 chunk.setChunkIndex(chunkIndex);
                 chunk.setObjectKey(objectKey);
                 chunk.setSize(content.length);
+                chunk.setDigest(digest);
                 chunkMapper.insert(chunk);
             } else {
                 String oldKey = existing.getObjectKey();
                 existing.setObjectKey(objectKey);
                 existing.setSize(content.length);
+                existing.setDigest(digest);
                 chunkMapper.updateById(existing);
                 storageService.delete(oldKey);
             }
@@ -182,12 +189,28 @@ public class ChunkUploadService {
             }
         }
 
-        byte[] merged = mergeChunks(session, chunks);
-        if (merged.length != session.getFileSize()) {
-            throw new BusinessException(ErrorCode.CONFLICT, "合并后文件大小与声明不一致");
+        byte[] merged;
+        try {
+            merged = mergeChunks(session, chunks);
+            if (merged.length != session.getFileSize()) {
+                throw new BusinessException(ErrorCode.CONFLICT, "合并后文件大小与声明不一致");
+            }
+        } catch (BusinessException e) {
+            markFailed(session, e.getMessage());
+            throw e;
         }
-        DocumentView document = documentService.uploadMerged(
-                merged, session.getFileName(), session.getCourseId(), session.getChapterId(), userId);
+        // 合并总摘要：既是本次上传的完整性凭据，也是"最终入库内容"与分片链路的对账依据
+        session.setMergedDigest(UploadIntegrity.sha256(merged));
+
+        DocumentView document;
+        try {
+            document = documentService.uploadMerged(
+                    merged, session.getFileName(), session.getCourseId(), session.getChapterId(), userId);
+        } catch (BusinessException e) {
+            // 类型 / 魔数 / 大小校验失败：会话直接置 FAILED，避免同一会话被反复用坏内容重试
+            markFailed(session, e.getMessage());
+            throw e;
+        }
 
         session.setStatus("COMPLETED");
         session.setDocumentId(document.id());
@@ -225,10 +248,19 @@ public class ChunkUploadService {
             if (part.length != chunk.getSize()) {
                 throw new BusinessException(ErrorCode.CONFLICT, "分片对象大小不符，请重新上传 " + chunk.getChunkIndex());
             }
+            // 分片摘要复核：存储内容与上传时不一致（篡改 / 对象错位）时拒绝合并，不把坏内容送进解析器
+            if (chunk.getDigest() != null && !chunk.getDigest().equalsIgnoreCase(UploadIntegrity.sha256(part))) {
+                throw new BusinessException(ErrorCode.CONFLICT, "分片 " + chunk.getChunkIndex() + " 摘要不符，请重新上传");
+            }
             System.arraycopy(part, 0, merged, offset, part.length);
             offset += part.length;
         }
         return merged;
+    }
+
+    /** 合并链路校验失败：会话置 FAILED 并留失败审计（独立事务提交，不随本事务回滚）。 */
+    private void markFailed(DocumentUploadSession session, String reason) {
+        failureRecorder.markFailed(session, reason);
     }
 
     private void cleanupChunks(Long sessionId, List<DocumentUploadChunk> chunks) {
@@ -278,13 +310,5 @@ public class ChunkUploadService {
             return session.getChunkSize();
         }
         return session.getFileSize() - (long) session.getChunkSize() * (session.getTotalChunks() - 1);
-    }
-
-    private static String suffixOf(String fileName) {
-        int dot = fileName.lastIndexOf('.');
-        if (dot < 0) {
-            return "";
-        }
-        return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 }

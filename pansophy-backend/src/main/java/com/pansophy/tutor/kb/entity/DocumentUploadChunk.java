@@ -27,6 +27,9 @@ public class DocumentUploadChunk {
 
     private Integer size;
 
+    /** 分片内容的 SHA-256（上传时计算）；合并前复核，防止存储层篡改或对象错位。 */
+    private String digest;
+
     @TableField("created_at")
     private LocalDateTime createdAt;
 }

@@ -413,7 +413,10 @@ onMounted(() => {
       <div class="upload-progress-bar"><span :style="{ width: `${uploadPercent}%` }"></span></div>
       <span class="upload-progress-text">{{ uploadPercent }}% · {{ uploadMessage || '上传中…' }}</span>
     </div>
-    <p v-else-if="uploadMessage" class="upload-hint">{{ uploadMessage }}</p>
+    <p v-if="!uploading && uploadMessage" class="upload-hint">{{ uploadMessage }}</p>
+    <p class="upload-hint">
+      支持 PDF / DOCX / TXT，单文件 ≤ 20MB；超过 20MB 自动走分片上传（合并上限 200MB）。文件名会被净化保存。
+    </p>
 
     <div v-if="activeSessions.length" class="resume-box">
       <div v-for="session in activeSessions" :key="session.id" class="resume-row">

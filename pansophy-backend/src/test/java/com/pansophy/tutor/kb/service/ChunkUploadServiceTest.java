@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +38,8 @@ class ChunkUploadServiceTest {
     private StorageService storageService;
     private CourseService courseService;
     private DocumentService documentService;
+    private OperationLogWriter auditWriter;
+    private UploadSessionFailureRecorder failureRecorder;
     private ChunkUploadService service;
 
     @BeforeEach
@@ -48,9 +51,11 @@ class ChunkUploadServiceTest {
         storageService = mock(StorageService.class);
         courseService = mock(CourseService.class);
         documentService = mock(DocumentService.class);
+        auditWriter = mock(OperationLogWriter.class);
+        failureRecorder = mock(UploadSessionFailureRecorder.class);
         service = new ChunkUploadService(
                 sessionMapper, chunkMapper, storageService, courseService,
-                documentService, mock(OperationLogWriter.class));
+                documentService, auditWriter, failureRecorder);
     }
 
     private static void registerTableInfo(Class<?> entityType) {
@@ -125,6 +130,52 @@ class ChunkUploadServiceTest {
         assertEquals(1, view.uploadedChunks());
         assertEquals(50, view.percent());
         verify(storageService).store(eq("chunk-0"), any());
+    }
+
+    @Test
+    void initSanitizesTraversalFileName() {
+        when(courseService.requireWritableCourse(1L)).thenReturn(new Course());
+        when(courseService.requireChapterInCourse(1L, null)).thenReturn(null);
+
+        UploadSessionView view = service.init(
+                new UploadSessionCreateRequest("../../etc/讲义.pdf", 6L * 1024 * 1024, 1L, null, 5 * 1024 * 1024),
+                7L);
+
+        assertEquals("讲义.pdf", view.fileName());
+    }
+
+    @Test
+    void completeRejectsTamperedChunkAndMarksSessionFailed() {
+        DocumentUploadSession session = session(2, 10, 5);
+        when(sessionMapper.selectById(1L)).thenReturn(session);
+        DocumentUploadChunk tampered = chunk(0, 5);
+        tampered.setDigest("deadbeef");
+        when(chunkMapper.selectList(any())).thenReturn(List.of(tampered, chunk(1, 5)));
+        when(storageService.load("part-0")).thenReturn(new byte[]{1, 2, 3, 4, 5});
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.complete(1L, 7L));
+
+        assertEquals(409, error.getCode());
+        verify(failureRecorder).markFailed(eq(session), any());
+        verify(documentService, never()).uploadMerged(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void completeMarksSessionFailedWhenMergedContentRejected() {
+        DocumentUploadSession session = session(2, 10, 5);
+        when(sessionMapper.selectById(1L)).thenReturn(session);
+        when(chunkMapper.selectList(any())).thenReturn(List.of(chunk(0, 5), chunk(1, 5)));
+        when(storageService.load("part-0")).thenReturn(new byte[]{1, 2, 3, 4, 5});
+        when(storageService.load("part-1")).thenReturn(new byte[]{6, 7, 8, 9, 10});
+        when(documentService.uploadMerged(any(), any(), any(), any(), any()))
+                .thenThrow(new BusinessException(400, "文件内容与扩展名不符：缺少 PDF 文件头，请确认文件真实格式"));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.complete(1L, 7L));
+
+        assertEquals(400, error.getCode());
+        verify(failureRecorder).markFailed(eq(session), any());
     }
 
     @Test

@@ -1,6 +1,12 @@
 spring:
   application:
     name: pansophy-backend
+  servlet:
+    multipart:
+      # Spring 默认单文件上限仅 1MB，不配置会让 20MB 上限形同虚设并抛 MaxUploadSizeExceededException
+      max-file-size: 20MB
+      # 单文件 20MB + 表单开销；分片单次 ≤10MB，均在此范围内
+      max-request-size: 21MB
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/pansophy_tutor?serverTimezone=Asia/Shanghai&characterEncoding=utf8&useUnicode=true}
     username: ${SPRING_DATASOURCE_USERNAME:tutor}
@@ -16,6 +22,10 @@ spring:
 
 server:
   port: 8080
+  tomcat:
+    # 超限上传若不允许多读请求体，Tomcat 会直接断连（客户端看到连接重置而非 413）。
+    # -1 表示不限制"丢弃剩余请求体"，让 Spring 的 MaxUploadSizeExceededException 能正常写回 413 信封。
+    max-swallow-size: -1
 
 minio:
   endpoint: ${MINIO_ENDPOINT:http://localhost:9000}

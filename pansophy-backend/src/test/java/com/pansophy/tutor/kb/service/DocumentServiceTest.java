@@ -76,8 +76,9 @@ class DocumentServiceTest {
         SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 
+    /** 真实起步的 PDF 头：T6.20 起没有 %PDF 头会被判为伪装文件。 */
     private MultipartFile pdfFile(String name) {
-        return new MockMultipartFile("file", name, "application/pdf", "content".getBytes());
+        return new MockMultipartFile("file", name, "application/pdf", "%PDF-1.7\ncontent".getBytes());
     }
 
     @Test
@@ -125,6 +126,59 @@ class DocumentServiceTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.upload(pdfFile("网络.pdf"), 9L, null, 3L));
         assertEquals(ErrorCode.FORBIDDEN, ex.getCode());
+    }
+
+    @Test
+    void uploadSanitizesTraversalFileName() {
+        when(storageService.store(any(), any())).thenReturn("key-1");
+
+        DocumentView view = service.upload(pdfFile("../../etc/网络.pdf"), 1L, null, 3L);
+
+        assertEquals("网络.pdf", view.fileName());
+        assertEquals("网络", view.title());
+    }
+
+    @Test
+    void uploadRejectsFileWhoseContentMismatchesSuffix() {
+        MultipartFile disguised = new MockMultipartFile(
+                "file", "伪装.docx", "application/msword", "plain text, not a zip".getBytes());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.upload(disguised, 1L, null, 3L));
+
+        assertEquals(ErrorCode.BAD_REQUEST, ex.getCode());
+        assertEquals("文件内容与扩展名不符：DOCX 应为 ZIP 容器，请确认文件真实格式", ex.getMessage());
+    }
+
+    @Test
+    void uploadRejectsEmptyFileName() {
+        MultipartFile blank = new MockMultipartFile("file", "   ", "application/pdf", "%PDF-1.7".getBytes());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.upload(blank, 1L, null, 3L));
+
+        assertEquals(ErrorCode.BAD_REQUEST, ex.getCode());
+    }
+
+    @Test
+    void uploadRejectsOversizedFileWith413() {
+        // 不真的分配 20MB 内存：只覆写大小与空判断，行为等价于超限文件
+        MultipartFile huge = new MockMultipartFile("file", "大文件.pdf", "application/pdf", "%PDF".getBytes()) {
+            @Override
+            public long getSize() {
+                return DocumentService.MAX_FILE_SIZE + 1;
+            }
+
+            @Override
+            public boolean isEmpty() {
+                return false;
+            }
+        };
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.upload(huge, 1L, null, 3L));
+
+        assertEquals(ErrorCode.PAYLOAD_TOO_LARGE, ex.getCode());
     }
 
     @Test

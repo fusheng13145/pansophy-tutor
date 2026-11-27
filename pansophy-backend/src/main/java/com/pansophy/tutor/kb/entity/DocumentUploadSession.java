@@ -40,11 +40,15 @@ public class DocumentUploadSession {
     @TableField("uploaded_chunks")
     private Integer uploadedChunks;
 
-    /** UPLOADING / COMPLETED / ABORTED。 */
+    /** UPLOADING / COMPLETED / ABORTED / FAILED。 */
     private String status;
 
     @TableField("object_key")
     private String objectKey;
+
+    /** 合并后文件的 SHA-256，作为"这次上传最终交付了什么"的完整性凭据。 */
+    @TableField("merged_digest")
+    private String mergedDigest;
 
     @TableField("document_id")
     private Long documentId;

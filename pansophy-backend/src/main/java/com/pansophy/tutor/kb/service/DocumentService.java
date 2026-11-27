@@ -42,8 +42,8 @@ public class DocumentService {
     /** 允许的文件类型。 */
     private static final Set<String> ALLOWED_SUFFIXES = Set.of("pdf", "docx", "txt");
 
-    /** 单文件大小上限：20MB。 */
-    private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
+    /** 单文件大小上限：20MB（与 multipart 配置同口径，超限返回 413）。 */
+    public static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
 
     /** 分片合并后的文件上限：200MB（分片链路专用，单次上传仍为 20MB）。 */
     public static final long MAX_CHUNKED_FILE_SIZE = 200L * 1024 * 1024;
@@ -77,24 +77,28 @@ public class DocumentService {
         Course course = courseService.requireWritableCourse(courseId);
         Long resolvedChapterId = courseService.requireChapterInCourse(courseId, chapterId);
         byte[] content = validateAndRead(file);
-        return persistUpload(course, resolvedChapterId, content, originalFileName(file), uploaderId);
+        String safeName = prepareFileName(originalFileName(file));
+        UploadIntegrity.verifyContainer(safeName, content);
+        return persistUpload(course, resolvedChapterId, content, safeName, uploaderId);
     }
 
     /**
-     * 分片合并后的入库入口（T6.12）：校验类型与 200MB 上限后复用单次上传的落库 / 解析编排。
+     * 分片合并后的入库入口（T6.12 / T6.20）：校验类型、200MB 上限与容器魔数后复用单次上传的落库 / 解析编排。
      */
     @Transactional(rollbackFor = Exception.class)
     public DocumentView uploadMerged(byte[] content, String originalName, Long courseId,
                                      Long chapterId, Long uploaderId) {
         Course course = courseService.requireWritableCourse(courseId);
         Long resolvedChapterId = courseService.requireChapterInCourse(courseId, chapterId);
-        validateContent(content, originalName, MAX_CHUNKED_FILE_SIZE);
-        return persistUpload(course, resolvedChapterId, content, originalName, uploaderId);
+        validateContent(content, MAX_CHUNKED_FILE_SIZE);
+        String safeName = prepareFileName(originalName);
+        UploadIntegrity.verifyContainer(safeName, content);
+        return persistUpload(course, resolvedChapterId, content, safeName, uploaderId);
     }
 
     private DocumentView persistUpload(Course course, Long chapterId, byte[] content,
                                        String originalName, Long uploaderId) {
-        String suffix = suffixOf(originalName);
+        String suffix = UploadIntegrity.suffixOf(originalName);
         String objectKey = storageService.store(originalName, content);
 
         Document document = new Document();
@@ -180,8 +184,9 @@ public class DocumentService {
         Course course = courseService.requireWritableCourse(document.getCourseId());
         byte[] content = validateAndRead(file);
 
-        String originalName = originalFileName(file);
-        String suffix = suffixOf(originalName);
+        String originalName = prepareFileName(originalFileName(file));
+        UploadIntegrity.verifyContainer(originalName, content);
+        String suffix = UploadIntegrity.suffixOf(originalName);
         String objectKey = storageService.store(originalName, content);
 
         Integer nextVersion = (document.getVersion() == null ? 0 : document.getVersion()) + 1;
@@ -193,12 +198,12 @@ public class DocumentService {
                 .eq(DocumentVersion::getDocumentId, id));
 
         document.setVersion(nextVersion);
-        insertVersion(document, originalName, objectKey, suffix, file.getSize(), uploaderId, true);
+        insertVersion(document, originalName, objectKey, suffix, (long) content.length, uploaderId, true);
 
         document.setFileName(originalName);
         document.setObjectKey(objectKey);
         document.setFileType(suffix.toUpperCase(Locale.ROOT));
-        document.setFileSize(file.getSize());
+        document.setFileSize((long) content.length);
         document.setStatus("PENDING");
         document.setChunkCount(0);
         document.setUploaderId(uploaderId);
@@ -264,10 +269,8 @@ public class DocumentService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "上传文件为空");
         }
         if (file.getSize() > MAX_FILE_SIZE) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件超过 20MB 上限，请使用分片上传");
+            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE, "文件超过 20MB 上限，请使用分片上传");
         }
-        String originalName = originalFileName(file);
-        validateFileName(originalName);
         try {
             return file.getBytes();
         } catch (IOException e) {
@@ -275,34 +278,28 @@ public class DocumentService {
         }
     }
 
-    private void validateContent(byte[] content, String originalName, long maxSize) {
+    private void validateContent(byte[] content, long maxSize) {
         if (content == null || content.length == 0) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "上传文件为空");
         }
         if (content.length > maxSize) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST,
+            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE,
                     "文件超过 " + (maxSize / 1024 / 1024) + "MB 上限");
         }
-        validateFileName(originalName);
     }
 
-    private void validateFileName(String originalName) {
-        String suffix = suffixOf(originalName);
+    /** 文件名净化 + 扩展名白名单，二者必须一起做：净化决定入库值，白名单决定能否解析。 */
+    private String prepareFileName(String originalName) {
+        String safeName = UploadIntegrity.sanitizeFileName(originalName);
+        String suffix = UploadIntegrity.suffixOf(safeName);
         if (!ALLOWED_SUFFIXES.contains(suffix)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "仅支持 PDF、DOCX、TXT 格式");
         }
+        return safeName;
     }
 
     private static String originalFileName(MultipartFile file) {
         return file.getOriginalFilename() == null ? "未命名" : file.getOriginalFilename();
-    }
-
-    private String suffixOf(String fileName) {
-        int dot = fileName.lastIndexOf('.');
-        if (dot < 0) {
-            return "";
-        }
-        return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 
     private String stripExtension(String fileName) {
