@@ -15,6 +15,7 @@ from collections import defaultdict
 from pydantic import BaseModel
 
 from app.kg.repository import GraphRepository, WriteSummary, build_repository
+from app.kg.path import PathPlan, plan_path
 from app.kg.schema import KnowledgeNode, NodeStatus, RelationType
 
 
@@ -243,6 +244,14 @@ class ReviewService:
     def suggest_merges(self, course_ref: str) -> list[MergeSuggestion]:
         nodes = self._repo.list_nodes(course_ref)
         return find_merge_suggestions(nodes)
+
+    # ── 学习路径规划（T5.4 / LP-1 ~ LP-4）─────────────────────────────────
+
+    def plan_learning_path(self, course_ref: str, target: str) -> PathPlan:
+        """沿前驱依赖反查前置知识并拓扑排序；只读，不写图谱。"""
+        nodes = self._repo.list_nodes(course_ref)
+        relations = self._repo.list_relations(course_ref)
+        return plan_path(nodes, relations, target)
 
 
 def build_review_service() -> ReviewService:

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from app.common.contract import EngineResponse
-from app.kg.review import ReviewService, build_review_service
+from app.kg.review import KgValidationError, ReviewService, build_review_service
 from app.kg.schema import (
     EntityType,
     KnowledgeNode,
@@ -91,6 +91,16 @@ def list_suggestions(course_ref: str,
                      service: ReviewService = Depends(get_review_service)) -> EngineResponse:
     suggestions = service.suggest_merges(course_ref)
     return EngineResponse(data={"suggestions": [s.model_dump(mode="json") for s in suggestions]})
+
+
+@router.get("/path")
+def plan_learning_path(course_ref: str, target: str,
+                       service: ReviewService = Depends(get_review_service)) -> EngineResponse:
+    cleaned = (target or "").strip()
+    if not cleaned:
+        raise KgValidationError("目标知识点不能为空")
+    plan = service.plan_learning_path(course_ref, cleaned)
+    return EngineResponse(data=plan.model_dump(mode="json"))
 
 
 # ── 知识点写操作（CR-2 / CR-3 / CR-4）──────────────────────────────────────

@@ -336,3 +336,34 @@ export interface KgRelationPayload {
 export interface KgStatusPayload {
   status: string
 }
+
+/** 路径节点学习状态：未学 / 进行中 / 已学（LP-4）。 */
+export type PathLearnStatus = 'NOT_STARTED' | 'LEARNING' | 'LEARNED' | string
+
+/** 路径节点视图（后端 PathNodeView）：图谱属性 + 个人学习状态。 */
+export interface PathNodeView {
+  nodeRef: string
+  type: string | null
+  definition: string | null
+  chapter: string | null
+  aliases: string[]
+  orderIndex: number | null
+  learnStatus: PathLearnStatus
+}
+
+/** 路径前驱依赖边：source(前置) -> target(后继)。 */
+export interface PathEdgeView {
+  source: string
+  target: string
+  type: string
+}
+
+/** 学习路径规划结果（LP-1 ~ LP-4）。 */
+export interface PathPlanView {
+  matched: boolean
+  target: string | null
+  message: string | null
+  depth: number
+  nodes: PathNodeView[]
+  edges: PathEdgeView[]
+}

@@ -40,7 +40,7 @@ const routes: RouteRecordRaw[] = [
         path: 'path',
         name: 'learning-path',
         component: () => import('@/views/path/LearningPath.vue'),
-        meta: { title: '学习路径', roles: ['STUDENT'] },
+        meta: { title: '学习路径', roles: ['STUDENT', 'TEACHER'] },
       },
       {
         path: 'documents',
