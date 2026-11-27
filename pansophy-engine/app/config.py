@@ -52,5 +52,11 @@ class Settings(BaseSettings):
     keyword_weight: float = 0.4
     vector_weight: float = 0.6
 
+    # HyDE 查询扩展（T6.1）：默认关闭，开启后模型故障回退原问题，不阻断基础链路
+    hyde_enabled: bool = False
+    hyde_max_chars: int = 200
+    hyde_temperature: float = 0.3
+    hyde_max_tokens: int = 300
+
 
 settings = Settings()

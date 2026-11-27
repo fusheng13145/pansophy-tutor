@@ -31,6 +31,19 @@ class _FakeGraphBuilder:
         return self._graph
 
 
+class _FakeExpander:
+    def __init__(self, text: str | None = "假设性说明", *, fail: bool = False) -> None:
+        self._text = text
+        self._fail = fail
+        self.questions: list[str] = []
+
+    def expand(self, question: str) -> str | None:
+        self.questions.append(question)
+        if self._fail:
+            raise LlmUnavailableError("model down")
+        return self._text
+
+
 class _FakeLlm:
     provider = "fake"
     model = "fake-model"
@@ -54,8 +67,9 @@ def _hit(record_id: str, text: str, meta: dict[str, str]) -> SearchHit:
     )
 
 
-def _service(hits: list[SearchHit], graph: GraphContext, llm: _FakeLlm) -> QaService:
-    return QaService(_FakeRetriever(hits), _FakeGraphBuilder(graph), llm)
+def _service(hits: list[SearchHit], graph: GraphContext, llm: _FakeLlm,
+             expander: _FakeExpander | None = None) -> QaService:
+    return QaService(_FakeRetriever(hits), _FakeGraphBuilder(graph), llm, expander=expander)
 
 
 # ── 编排服务 ──────────────────────────────────────────────────────────────
@@ -99,6 +113,51 @@ def test_degraded_mode_when_graph_store_unavailable():
     assert result.used_llm is True
 
 
+def test_hyde_disabled_keeps_original_query():
+    hits = [_hit("c1", "TCP 可靠传输", {"doc": "教材.pdf", "section": "5.9"})]
+    retriever = _FakeRetriever(hits)
+    service = QaService(retriever, _FakeGraphBuilder(GraphContext()), _FakeLlm("回答"))
+
+    result = service.answer("TCP 如何可靠传输？", course_ref="CS101")
+
+    assert retriever.queries == ["TCP 如何可靠传输？"]
+    assert result.query_expansion == "off"
+
+
+def test_hyde_enabled_retrieves_with_original_plus_hypothesis():
+    hits = [_hit("c1", "TCP 可靠传输", {"doc": "教材.pdf", "section": "5.9"})]
+    retriever = _FakeRetriever(hits)
+    expander = _FakeExpander("通过序号、确认与重传保证可靠传输")
+    service = QaService(
+        retriever, _FakeGraphBuilder(GraphContext()), _FakeLlm("回答"), expander=expander
+    )
+
+    result = service.answer("TCP 如何可靠传输？", course_ref="CS101")
+
+    assert len(retriever.queries) == 1
+    assert retriever.queries[0].startswith("TCP 如何可靠传输？")
+    assert "序号、确认与重传" in retriever.queries[0]
+    assert expander.questions == ["TCP 如何可靠传输？"]
+    assert result.query_expansion == "hyde"
+
+
+def test_hyde_failure_falls_back_to_original_query():
+    hits = [_hit("c1", "TCP 可靠传输", {"doc": "教材.pdf", "section": "5.9"})]
+    retriever = _FakeRetriever(hits)
+    service = QaService(
+        retriever,
+        _FakeGraphBuilder(GraphContext()),
+        _FakeLlm("回答"),
+        expander=_FakeExpander(fail=True),
+    )
+
+    result = service.answer("TCP 如何可靠传输？", course_ref="CS101")
+
+    assert retriever.queries == ["TCP 如何可靠传输？"]
+    assert result.query_expansion == "fallback"
+    assert result.answer == "回答"
+
+
 # ── 路由信封 ───────────────────────────────────────────────────────────────
 
 class _StubQa:
@@ -131,6 +190,7 @@ def test_ask_route_wraps_answer_and_sources():
     assert body["code"] == 0
     assert body["data"]["answer"] == "可靠传输由确认重传保障。"
     assert body["data"]["provider"] == "fake"
+    assert body["data"]["query_expansion"] == "off"
     assert body["sources"][0]["doc"] == "教材.pdf"
 
 

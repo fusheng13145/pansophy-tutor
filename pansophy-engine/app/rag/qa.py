@@ -12,13 +12,14 @@ from dataclasses import dataclass, field
 
 from app.common.contract import SourceCitation
 from app.config import settings
-from app.kg.llm import LlmClient, build_llm_client
+from app.kg.llm import LlmClient, LlmUnavailableError, build_llm_client
 from app.kg.repository import build_repository
 from app.rag.context import assemble_messages, extract_citations
 from app.rag.graph_context import GraphContext, GraphContextBuilder
 from app.rag.hybrid import HybridRetriever
 from app.rag.index_store import get_embedder, get_keyword_index, get_vector_index
 from app.rag.models import SearchHit
+from app.rag.query_expansion import HydeExpander
 
 FALLBACK_ANSWER = "课程资料中未找到相关依据。"
 
@@ -35,6 +36,7 @@ class QaResult:
     used_llm: bool = True
     graph_degraded: bool = False
     hits: list[SearchHit] = field(default_factory=list)
+    query_expansion: str = "off"
 
 
 class QaService:
@@ -47,11 +49,13 @@ class QaService:
         llm: LlmClient,
         *,
         fallback_answer: str = FALLBACK_ANSWER,
+        expander: HydeExpander | None = None,
     ) -> None:
         self._retriever = retriever
         self._graph_builder = graph_builder
         self._llm = llm
         self._fallback_answer = fallback_answer
+        self._expander = expander
 
     def answer(
         self,
@@ -62,8 +66,21 @@ class QaService:
         chapter_id: int | None = None,
         history: list[dict] | None = None,
     ) -> QaResult:
+        search_query = question
+        expansion = "off"
+        if self._expander is not None:
+            try:
+                draft = self._expander.expand(question)
+            except LlmUnavailableError:
+                draft = None
+            if draft:
+                search_query = f"{question}\n{draft}"
+                expansion = "hyde"
+            else:
+                expansion = "fallback"
+
         hits = self._retriever.retrieve(
-            question, course_id=course_id, chapter_id=chapter_id
+            search_query, course_id=course_id, chapter_id=chapter_id
         )
         graph = self._graph_builder.build(question, course_ref or "")
         citations = extract_citations(hits, graph)
@@ -79,6 +96,7 @@ class QaService:
                 used_llm=False,
                 graph_degraded=graph.degraded,
                 hits=hits,
+                query_expansion=expansion,
             )
 
         messages = assemble_messages(
@@ -100,6 +118,7 @@ class QaService:
             used_llm=True,
             graph_degraded=graph.degraded,
             hits=hits,
+            query_expansion=expansion,
         )
 
 
@@ -114,4 +133,12 @@ def build_qa_service() -> QaService:
     )
     graph_builder = GraphContextBuilder(build_repository())
     llm = build_llm_client()
-    return QaService(retriever, graph_builder, llm)
+    expander = None
+    if settings.hyde_enabled:
+        expander = HydeExpander(
+            llm,
+            max_chars=settings.hyde_max_chars,
+            temperature=settings.hyde_temperature,
+            max_tokens=settings.hyde_max_tokens,
+        )
+    return QaService(retriever, graph_builder, llm, expander=expander)

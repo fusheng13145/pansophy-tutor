@@ -70,6 +70,7 @@ def ask(body: QaAskRequest, service: QaService = Depends(get_qa_service)) -> Eng
             "model": result.model,
             "used_llm": result.used_llm,
             "graph_degraded": result.graph_degraded,
+            "query_expansion": result.query_expansion,
             "hits": _hit_payload(result.hits),
         },
         sources=[c.model_dump(mode="json") for c in result.citations],
