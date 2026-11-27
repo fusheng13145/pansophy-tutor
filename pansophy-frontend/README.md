@@ -11,7 +11,6 @@
 - Vue Router 4
 - axios（统一请求层）
 - ECharts（图谱 / 图表可视化）
-- dayjs、dompurify
 
 ## 目录结构
 
@@ -46,4 +45,5 @@ npm run preview    # 预览生产产物
 
 - 请求拦截器自动携带 `Authorization: Bearer <token>`（token 存于 user store）；
 - 响应拦截器统一解包响应信封，401 清理登录态并跳转登录页，业务错误信息透传展示；
-- 渲染的外部内容须经 DOMPurify 消毒，防 XSS。
+- 默认请求超时 15s；问答（90s）与文档上传 / 合并（180s，同步等待入库）单独放宽，避免模型或解析耗时被误判失败；
+- 当前所有外部文本均按纯文本插值渲染（无 `v-html`），未引入富文本；后续若引入富文本，须同时引入 DOMPurify 等消毒方案。

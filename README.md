@@ -11,9 +11,10 @@
 | AI 引擎（检索增强层） | Python 3.11 · FastAPI（单进程，`rag/`、`kg/` 模块隔离） |
 | 关系数据库 | MySQL（业务 / 课程元数据 / 用户权限 / 审计，不承载图谱主数据） |
 | 图谱存储 | Neo4j（必选，由引擎经 Bolt 访问） |
-| 缓存 | Redis |
-| 对象存储 | MinIO |
-| 向量索引 | FAISS 类本地向量索引（独立向量库为演进项） |
+| 缓存 / 会话 / 限流 | Redis（JWT 会话、登录失败节流、固定窗口限流，异常时进程内兜底） |
+| 对象存储 | MinIO（`APP_STORAGE_PROVIDER=minio`）/ 本地目录（默认 `local`） |
+| 向量 / 关键词索引 | 进程内索引（numpy 向量路 + BM25 关键词路 + RRF 融合）；独立向量库为演进项 |
+| 大模型 / 嵌入 | 云端 OpenAI 兼容 API（对话与嵌入各一套端点与密钥；**不部署本地模型**） |
 
 ## 目录结构
 
@@ -46,14 +47,44 @@ pansophy-tutor/
 - `pansophy-engine/.env`：Python 引擎自身变量（模型 / 嵌入 / Neo4j / 抽取检索），模板见 `pansophy-engine/.env.example`。
 
 1. 分别复制两份模板并填写：根 `.env.example` → `.env`，`pansophy-engine/.env.example` → `pansophy-engine/.env`
-2. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`（Docker 暂不使用时可本机直装 MySQL / Redis / MinIO）
-3. 后端：见 `pansophy-backend/`，`mvn spring-boot:run`；文档对象存储由 `APP_STORAGE_PROVIDER` 选择（`local` 默认落 `data/uploads`，`minio` 落对象存储并需填 `MINIO_*` 凭据）
-4. 引擎：见 `pansophy-engine/`，`uvicorn app.main:app --reload --port 8001`
-5. 前端：见 `pansophy-frontend/`，`npm run dev`
+   - 根 `.env` 至少填 `SPRING_DATASOURCE_PASSWORD` 与 ≥32 字节的 `APP_JWT_SECRET`；
+   - 引擎 `.env` 填 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` 与 `EMBEDDING_API_KEY` / `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL`；
+     缺任意一项时 `/health.model_config` 会列出缺失项，问答与入库按不可用返回（不伪装成功）。
+2. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`（也可本机直装 MySQL / Redis / MinIO / Neo4j，端口见上表）
+3. 后端：`cd pansophy-backend && mvn spring-boot:run`；文档对象存储由 `APP_STORAGE_PROVIDER` 选择（`local` 默认落 `data/uploads`，`minio` 需填 `MINIO_*` 凭据）
+4. 引擎：`cd pansophy-engine && .venv\Scripts\python.exe -m uvicorn app.main:app --port 8001`（Linux/macOS 用 `.venv/bin/python`）
+5. 前端：`cd pansophy-frontend && npm run dev`（开发态 `/api` 由 Vite 代理到 `127.0.0.1:8080`）
+
+## 模型与外部依赖
+
+- 对话与嵌入都走云端 OpenAI 兼容 API，可分别指向不同服务商；引擎不加载本地权重，`ollama` / `sentence-transformers` 等本地推理依赖已移除。
+- 上游 401/402/429 会翻译为可操作原因（鉴权失败 / 余额不足或配额耗尽 / 限流）；余额不足时问答返回 `503 + UNAVAILABLE`，入库文档置 `FAILED`，不返回伪装答案。
+- 无真实 Key 时可用本地 mock（OpenAI 兼容 `/v1/embeddings`、`/v1/chat/completions`）验证链路：把引擎的 `LLM_BASE_URL` / `EMBEDDING_BASE_URL` 指向 mock 地址即可，检索、图谱与问答编排逻辑不变。
+
+## 上传规格与安全
+
+- 单次上传 ≤ 20MB，支持 PDF / DOCX / TXT；超过 20MB 自动走分片上传（单片 1~10MB，合并上限 200MB）。
+- 入库前做扩展名白名单、PDF `%PDF` / DOCX `PK\x03\x04` 魔数比对、TXT 拒二进制、文件名净化与 SHA-256 摘要；分片合并前逐片复核摘要，失败会话置 `FAILED` 并留审计。
+- 超限统一返回 `413`；登录 / 注册按 IP 限流（登录 10 次/60s），登录失败按「IP + 账户」5 次/15 分钟节流，均返回 `429`。
+
+## 测试与验证
+
+```bash
+# 后端（先设置 JAVA_HOME=jdk-21）
+cd pansophy-backend && mvn -o -q test
+
+# 引擎
+cd pansophy-engine && .venv/Scripts/python -m pytest -q
+
+# 前端（类型检查 + 构建 & 单测是两道独立门禁）
+cd pansophy-frontend && npm run build && npm run test
+```
+
+健康检查：引擎 `GET /health`（含模型配置校验），后端 `GET /actuator/health`，管理端 `GET /api/v1/admin/audit/health`（MySQL / Redis / 引擎依赖状态）。
 
 ## 初始演示账号
 
-首次启动由 Flyway 迁移 `V2__seed_users.sql` 写入三个种子账号，仅用于本地演示，部署前应修改密码或删除：
+首次启动由 Flyway 迁移写入三个种子账号（`V2__seed_users.sql`，`V3` 统一口令），仅用于本地演示，部署前应修改密码或删除：
 
 | 角色 | 账号 | 初始密码 |
 | --- | --- | --- |

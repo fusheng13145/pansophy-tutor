@@ -8,6 +8,14 @@ import type {
   UploadSessionView,
 } from './types'
 
+const TIMEOUTS = {
+  /** 单文件上传会同步触发解析入库，后端入库读超时 120s。 */
+  ingest: 180000,
+  /** 单片上传（≤10MB）与合并请求：合并后同样同步触发入库。 */
+  chunk: 60000,
+  complete: 180000,
+}
+
 export interface DocumentQuery {
   courseId?: number
   chapterId?: number
@@ -31,7 +39,9 @@ export function uploadDocument(payload: {
   if (payload.chapterId != null) {
     form.append('chapterId', String(payload.chapterId))
   }
-  return request.post<unknown, ApiResponse<DocumentView>>('/documents', form)
+  return request.post<unknown, ApiResponse<DocumentView>>('/documents', form, {
+    timeout: TIMEOUTS.ingest,
+  })
 }
 
 export function updateDocument(id: number, payload: { title?: string; chapterId?: number | null }) {
@@ -46,7 +56,9 @@ export function deleteDocument(id: number) {
 export function replaceDocument(id: number, file: File) {
   const form = new FormData()
   form.append('file', file)
-  return request.post<unknown, ApiResponse<DocumentView>>(`/documents/${id}/versions`, form)
+  return request.post<unknown, ApiResponse<DocumentView>>(`/documents/${id}/versions`, form, {
+    timeout: TIMEOUTS.ingest,
+  })
 }
 
 /** 查询文档版本历史（KB-4）。 */
@@ -84,11 +96,16 @@ export function uploadDocumentChunk(id: number, index: number, chunk: Blob) {
   return request.post<unknown, ApiResponse<UploadSessionView>>(
     `/documents/uploads/${id}/chunks/${index}`,
     form,
+    { timeout: TIMEOUTS.chunk },
   )
 }
 
 export function completeUploadSession(id: number) {
-  return request.post<unknown, ApiResponse<UploadSessionView>>(`/documents/uploads/${id}/complete`)
+  return request.post<unknown, ApiResponse<UploadSessionView>>(
+    `/documents/uploads/${id}/complete`,
+    undefined,
+    { timeout: TIMEOUTS.complete },
+  )
 }
 
 export function abortUploadSession(id: number) {

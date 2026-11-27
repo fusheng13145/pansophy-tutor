@@ -4,23 +4,23 @@ uvicorn==0.46.0
 pydantic==2.13.2
 pydantic-settings==2.10.1
 httpx==0.28.1
+# pydantic-settings 读取 .env 时依赖（间接但显式声明，避免模板缺 .env 支持）
 python-dotenv==1.0.1
 python-multipart>=0.0.9,<1
 
-# ===== 检索与向量化（RAG 链路，RAG 任务阶段安装验证）=====
+# ===== 检索与向量化（RAG 链路）=====
+# 首版索引为进程内 numpy + BM25，不依赖 faiss / sentence-transformers；
+# 嵌入经云端 OpenAI 兼容 /v1/embeddings，不加载本地模型。
 numpy>=1.26,<3
 jieba>=0.42,<1
 rank-bm25>=0.2,<1
-faiss-cpu>=1.8,<2
-sentence-transformers>=3,<6
 
 # ===== 文档解析 =====
 pypdf>=5,<7
 docx2txt>=0.8,<1
 
-# ===== 图谱（Neo4j 主存储 + 本地图结构备用）=====
+# ===== 图谱（Neo4j 主存储）=====
 neo4j>=6,<7
-networkx>=3.3,<4
 
 # ===== 大模型接入（云端 OpenAI 兼容 API，httpx 直连；不引入本地推理客户端）=====
 # 对话 / 嵌入均由 app.kg.llm 与 app.rag.embedding 通过 httpx 调用云端 API，

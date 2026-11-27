@@ -7,9 +7,10 @@ import type {
   QaSessionView,
 } from './types'
 
-/** 提交一轮问答（QA-1 / QA-5）：一次性返回完整答案与溯源；SSE 流式为后置联调项。 */
+/** 提交一轮问答（QA-1 / QA-5）：一次性返回完整答案与溯源；SSE 流式为后置联调项。
+ * 后端引擎读超时为 60s，模型慢时 15s 默认超时会在答案返回前中断请求，故单独放宽。 */
 export function askQuestion(payload: QaAskRequest) {
-  return request.post<unknown, ApiResponse<QaAskResponse>>('/qa/ask', payload)
+  return request.post<unknown, ApiResponse<QaAskResponse>>('/qa/ask', payload, { timeout: 90000 })
 }
 
 /** 当前用户的问答会话列表（QA-7）。 */
