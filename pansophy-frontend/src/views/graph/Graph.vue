@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { fetchKgNodes, fetchKgRelations } from '@/api/kg'
+import { fetchKgCatalog, fetchKgSubgraph } from '@/api/kg'
 import { fetchCourses } from '@/api/course'
-import type { CourseView, KgNodeView, KgRelationView } from '@/api/types'
+import type { CourseView, KgCatalog, KgNodeView, KgRelationView, KgSubgraph } from '@/api/types'
 import {
   KG_STATUS_TEXT,
   NODE_CATEGORIES,
@@ -12,7 +12,7 @@ import {
   RELATION_TYPES,
 } from '@/kg/labels'
 import { groupPeers } from '@/kg/peers'
-import { buildCatalogTree, chapterGroupOf, sampleDenseGraph } from '@/kg/layout'
+import { catalogToTree } from '@/kg/layout'
 
 const NODE_COLOR: Record<string, string> = {
   COURSE: '#5e6ad2',
@@ -30,10 +30,13 @@ const route = useRoute()
 
 const nodes = ref<KgNodeView[]>([])
 const relations = ref<KgRelationView[]>([])
+const catalog = ref<KgCatalog | null>(null)
+const subgraph = ref<KgSubgraph | null>(null)
+const browsePage = ref(1)
 const loading = ref(false)
 const error = ref('')
 const selectedName = ref<string | null>(null)
-const viewMode = ref<'force' | 'tree' | 'chapter'>('force')
+const viewMode = ref<'force' | 'tree' | 'chapter' | 'browse'>('force')
 
 const currentCourse = computed(() => courses.value.find((course) => course.id === courseId.value) ?? null)
 
@@ -65,6 +68,7 @@ type ChartInstance = {
 let chartInstance: ChartInstance | null = null
 let echartsModule: Record<string, unknown> | null = null
 let dragStart: { id: string; x: number; y: number } | null = null
+let graphRequestToken = 0
 const isFullscreen = ref(false)
 
 function nodeLayout(id: string): number[] | null {
@@ -90,33 +94,28 @@ function eventNodeName(params: {
 
 /* -------------------------------- 派生数据 -------------------------------- */
 
-const chapterOptions = computed(() => {
-  const counts = new Map<string, number>()
-  for (const node of nodes.value) {
-    const group = chapterGroupOf(node.chapter)
-    if (!group) continue
-    counts.set(group, (counts.get(group) ?? 0) + 1)
-  }
-  return [...counts.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }))
-})
+const chapterOptions = computed(() =>
+  (catalog.value?.chapters ?? []).map((chapter) => ({
+    code: chapter.code,
+    name: chapter.name,
+    count: chapter.knowledgeCount,
+  })),
+)
 
-const chapterScopedNodes = computed(() => {
-  if (!chapterFilter.value) return nodes.value
-  return nodes.value.filter((node) => chapterGroupOf(node.chapter) === chapterFilter.value)
-})
-
-const chapterScopedNames = computed(() => new Set(chapterScopedNodes.value.map((n) => n.name)))
+/** 章节图谱 / 分页浏览默认进入第一张“正文章”，避免一进来只看到 8 个前言节点。 */
+function defaultChapterCode(): string {
+  return chapterOptions.value.find((chapter) => chapter.code !== '0')?.code
+    ?? chapterOptions.value[0]?.code
+    ?? ''
+}
 
 const relationTypeFilter = ref<string[]>([])
 const relationTypeCounts = computed(() => {
-  const counts = new Map<string, number>()
-  for (const rel of relations.value) {
-    counts.set(rel.type, (counts.get(rel.type) ?? 0) + 1)
-  }
+  const source = viewMode.value === 'tree'
+    ? catalog.value?.relationTypeCounts
+    : subgraph.value?.relationTypeCounts
   return RELATION_TYPES
-    .map((type) => ({ type, count: counts.get(type) ?? 0 }))
+    .map((type) => ({ type, count: source?.[type] ?? 0 }))
     .filter((item) => item.count > 0)
 })
 
@@ -125,44 +124,34 @@ const filteredByType = computed(() => {
   return relations.value.filter((rel) => relationTypeFilter.value.includes(rel.type))
 })
 
-const chapterScopedRelations = computed(() =>
-  filteredByType.value.filter(
-    (rel) =>
-      chapterScopedNames.value.has(rel.source) && chapterScopedNames.value.has(rel.target),
-  ),
-)
-
+/** 服务端子图节点自带全局 degree，标签分级直接用它，不再由前端重复统计。 */
 const degreeOf = computed(() => {
   const degree = new Map<string, number>()
-  for (const rel of chapterScopedRelations.value) {
-    degree.set(rel.source, (degree.get(rel.source) ?? 0) + 1)
-    degree.set(rel.target, (degree.get(rel.target) ?? 0) + 1)
+  for (const node of nodes.value) {
+    degree.set(node.name, node.degree ?? 0)
   }
   return degree
 })
 
-/** 力导向图只渲染有限节点；全量 2,726 节点会让 ECharts 布局与标签层直接卡死。 */
-const displayGraph = computed(() => {
-  let focus = selectedName.value
-  if (viewMode.value === 'chapter' && !focus) {
-    focus = [...chapterScopedNodes.value]
-      .sort((a, b) => (degreeOf.value.get(b.name) ?? 0) - (degreeOf.value.get(a.name) ?? 0))
-      .at(0)?.name ?? null
+const chartNodes = computed(() => nodes.value)
+const chartRelations = computed(() => filteredByType.value)
+const displayedCatalog = computed<KgCatalog | null>(() => {
+  if (!catalog.value) return null
+  if (!chapterFilter.value) return catalog.value
+  return {
+    ...catalog.value,
+    chapters: catalog.value.chapters.filter((chapter) => chapter.code === chapterFilter.value),
   }
-  return sampleDenseGraph(chapterScopedNodes.value, chapterScopedRelations.value, {
-    maxNodes: viewMode.value === 'chapter' ? 70 : 120,
-    focus,
-    strategy: viewMode.value === 'chapter' ? 'hub' : 'section',
-  })
 })
-
-const chartNodes = computed(() => displayGraph.value.nodes)
-const chartRelations = computed(() => displayGraph.value.relations)
 const hierarchyData = computed(() =>
-  buildCatalogTree(chapterScopedNodes.value, chapterScopedRelations.value, {
-    courseName: currentCourse.value?.name,
-    maxConceptsPerSection: 4,
-  }),
+  displayedCatalog.value
+    ? catalogToTree(displayedCatalog.value, currentCourse.value?.name ?? '课程知识图谱')
+    : [],
+)
+const hasViewData = computed(() =>
+  viewMode.value === 'tree'
+    ? (displayedCatalog.value?.chapters.length ?? 0) > 0
+    : chartNodes.value.length > 0,
 )
 
 const selectedNode = computed(() =>
@@ -180,14 +169,18 @@ const sourceDocTitle = computed(() => {
   return doc ? doc.replace(/\.(pdf|docx|txt)$/i, '') : ''
 })
 
-const totalNodes = computed(() => nodes.value.length)
-const totalRelations = computed(() => relations.value.length)
-const filteredRelationsCount = computed(() => filteredByType.value.length)
-const scopedNodesCount = computed(() => chapterScopedNodes.value.length)
-const displayedNodeCount = computed(() =>
-  viewMode.value === 'tree' ? scopedNodesCount.value : chartNodes.value.length,
-)
-const hiddenCount = computed(() => displayGraph.value.hiddenCount)
+const totalNodes = computed(() => catalog.value?.totalNodes ?? subgraph.value?.totalNodes ?? 0)
+const scopedNodesCount = computed(() => {
+  if (viewMode.value === 'tree') {
+    if (!chapterFilter.value) return catalog.value?.totalNodes ?? 0
+    return chapterOptions.value.find((chapter) => chapter.code === chapterFilter.value)?.count ?? 0
+  }
+  return subgraph.value?.scopeNodes ?? nodes.value.length
+})
+const displayedNodeCount = computed(() => nodes.value.length)
+const hiddenCount = computed(() => Math.max(0, scopedNodesCount.value - displayedNodeCount.value))
+const hasMore = computed(() => subgraph.value?.hasMore ?? false)
+const browsePageCount = computed(() => subgraph.value?.pageCount ?? 1)
 
 /* -------------------------------- 数据加载 -------------------------------- */
 
@@ -208,18 +201,48 @@ async function loadCourses() {
   }
 }
 
+async function loadSubgraph(page = browsePage.value) {
+  if (courseId.value == null) return
+  const mode = viewMode.value === 'force'
+    ? 'overview'
+    : viewMode.value === 'chapter'
+      ? 'chapter'
+      : 'browse'
+  if (mode !== 'overview' && !chapterFilter.value) {
+    chapterFilter.value = defaultChapterCode()
+    if (!chapterFilter.value) return
+  }
+  const token = ++graphRequestToken
+  const pageSize = mode === 'chapter' ? 70 : mode === 'browse' ? 80 : 120
+  const resp = await fetchKgSubgraph(courseId.value, {
+    mode,
+    chapter: chapterFilter.value || undefined,
+    page: mode === 'browse' ? page : 1,
+    pageSize,
+    anchor: mode === 'chapter' ? selectedName.value ?? undefined : undefined,
+  })
+  if (token !== graphRequestToken) return
+  subgraph.value = resp.data
+  nodes.value = resp.data.nodes ?? []
+  relations.value = resp.data.relations ?? []
+  browsePage.value = resp.data.page ?? 1
+  await nextTick()
+  void renderChart()
+}
+
 async function loadGraph() {
   if (courseId.value == null) return
   loading.value = true
   error.value = ''
   selectedName.value = null
+  nodes.value = []
+  relations.value = []
+  subgraph.value = null
   try {
-    const [nodeResp, relResp] = await Promise.all([
-      fetchKgNodes(courseId.value),
-      fetchKgRelations(courseId.value),
-    ])
-    nodes.value = nodeResp.data.nodes ?? []
-    relations.value = relResp.data.relations ?? []
+    catalog.value = (await fetchKgCatalog(courseId.value, { maxSamples: 4 })).data
+    if (viewMode.value !== 'tree') {
+      await loadSubgraph(1)
+    }
     const topic = route.query.topic
     if (typeof topic === 'string' && nodes.value.some((node) => node.name === topic)) {
       selectedName.value = topic
@@ -228,6 +251,7 @@ async function loadGraph() {
     error.value = e instanceof Error ? e.message : '图谱数据加载失败，请稍后重试'
     nodes.value = []
     relations.value = []
+    subgraph.value = null
   } finally {
     loading.value = false
     void renderChart()
@@ -236,19 +260,35 @@ async function loadGraph() {
 
 watch(courseId, () => {
   chapterFilter.value = ''
+  catalog.value = null
   void loadGraph()
 })
 
-watch(chapterFilter, () => void renderChart())
-watch(viewMode, (mode) => {
-  if (mode === 'chapter' && !chapterFilter.value) {
-    chapterFilter.value = chapterOptions.value[0]?.name ?? ''
+watch(chapterFilter, () => {
+  browsePage.value = 1
+  if (viewMode.value === 'tree') {
+    void renderChart()
+  } else {
+    void loadSubgraph(1)
   }
-  void renderChart()
+})
+watch(viewMode, (mode) => {
+  browsePage.value = 1
+  if (mode === 'chapter' && !chapterFilter.value) {
+    chapterFilter.value = defaultChapterCode()
+  }
+  if (mode === 'tree' || !catalog.value) {
+    void renderChart()
+    return
+  }
+  void loadSubgraph(1)
+})
+watch(browsePage, () => {
+  if (viewMode.value === 'browse') void loadSubgraph(browsePage.value)
 })
 watch(selectedName, () => {
-  // 章节图谱是“中心 + 一跳邻居”，点其他节点即切换中心重新构图。
-  if (viewMode.value === 'chapter') void renderChart()
+  // 章节图谱是“服务端中心 + 关联邻域”，点其他节点即换锚点重新请求。
+  if (viewMode.value === 'chapter') void loadSubgraph(1)
 })
 
 /* -------------------------------- 图谱渲染 -------------------------------- */
@@ -267,6 +307,7 @@ function lineStyle(type: string): 'solid' | 'dashed' | 'dotted' {
 type TreeNodeLike = {
   name: string
   type: string
+  code?: string
   children?: TreeNodeLike[]
   knowledgeCount?: number
   sectionKey?: string
@@ -284,6 +325,7 @@ function toEchartTree(node: TreeNodeLike): Record<string, unknown> {
     id,
     name: node.name,
     type: node.type,
+    code: node.code,
     knowledgeCount: node.knowledgeCount,
     sectionKey: node.sectionKey,
     aggregate: node.aggregate,
@@ -473,12 +515,12 @@ async function renderChart() {
     if (!chartInstance) {
       chartInstance = init(chartRef.value)
       chartInstance.on('click', (params) => {
-        const treeNode = params?.data as { type?: string; name?: string } | undefined
+        const treeNode = params?.data as { type?: string; name?: string; code?: string } | undefined
         if (viewMode.value === 'tree' && treeNode?.type) {
           if (treeNode.type === 'COURSE') {
             chapterFilter.value = ''
           } else if (treeNode.type === 'CHAPTER') {
-            chapterFilter.value = String(treeNode.name ?? '')
+            chapterFilter.value = String(treeNode.code ?? '')
           }
           return
         }
@@ -602,7 +644,7 @@ onBeforeUnmount(() => {
         <span class="field-label">章节过滤</span>
         <select v-model="chapterFilter" class="scope-select">
           <option :value="''">全部章节</option>
-          <option v-for="chapter in chapterOptions" :key="chapter.name" :value="chapter.name">
+          <option v-for="chapter in chapterOptions" :key="chapter.code" :value="chapter.code">
             {{ chapter.name }}（{{ chapter.count }}）
           </option>
         </select>
@@ -613,6 +655,7 @@ onBeforeUnmount(() => {
           <option value="force">力导向全图</option>
           <option value="chapter">章节图谱</option>
           <option value="tree">层次树</option>
+          <option value="browse">分页浏览</option>
         </select>
       </label>
       <div class="kg-stats">
@@ -620,15 +663,26 @@ onBeforeUnmount(() => {
           <template v-if="viewMode === 'tree'">
             目录树覆盖 {{ scopedNodesCount }} 个知识点 · 每节 4 个代表
           </template>
-          <template v-else>
-            显示 {{ displayedNodeCount }} / {{ scopedNodesCount }} 节点（全课程 {{ totalNodes }}） ·
-            {{ filteredRelationsCount }} / {{ totalRelations }} 关系
-            · 当前连线 {{ chartRelations.length }}
+          <template v-else-if="viewMode === 'browse'">
+            第 {{ browsePage }} / {{ browsePageCount }} 页 · 本页 {{ displayedNodeCount }} / {{ scopedNodesCount }} 节点 · 当前连线 {{ chartRelations.length }}
           </template>
-          <template v-if="viewMode !== 'tree' && hiddenCount"> · 已抽样 {{ hiddenCount }} 节点</template>
+          <template v-else>
+            服务端子图 {{ displayedNodeCount }} / {{ scopedNodesCount }} 节点 · 当前连线 {{ chartRelations.length }}
+            · 全课程 {{ totalNodes }} 节点
+          </template>
+          <template v-if="viewMode !== 'tree' && viewMode !== 'browse' && hiddenCount"> · 余下 {{ hiddenCount }} 节点未渲染</template>
           <template v-if="viewMode === 'tree'"> · 点击章进入该章，选“全部章节”返回</template>
           <template v-if="viewMode === 'chapter'"> · 中心概念 + 关联邻域</template>
         </span>
+      </div>
+      <div v-if="viewMode === 'browse'" class="kg-pager">
+        <button class="btn btn-ghost" type="button" :disabled="browsePage <= 1 || loading" @click="browsePage -= 1">
+          上一页
+        </button>
+        <span class="pager-page">{{ browsePage }} / {{ browsePageCount }}</span>
+        <button class="btn btn-ghost" type="button" :disabled="!hasMore || loading" @click="browsePage += 1">
+          下一页
+        </button>
       </div>
       <div v-if="relationTypeCounts.length" class="kg-relation-filters">
         <button
@@ -663,11 +717,11 @@ onBeforeUnmount(() => {
 
     <div class="kg-grid">
       <section class="panel kg-canvas-panel">
-        <div v-if="!loading && !chapterScopedNodes.length" class="kg-empty">
+        <div v-if="!loading && !hasViewData" class="kg-empty">
           <b>{{ error ? '图谱数据未能加载' : courses.length === 0 ? '暂无可用课程' : '该课程还没有知识节点' }}</b>
           <p>知识点与关系入库后将在此展示。</p>
         </div>
-        <div ref="chartRef" class="kg-canvas" v-show="chapterScopedNodes.length"></div>
+        <div ref="chartRef" class="kg-canvas" v-show="hasViewData"></div>
       </section>
 
       <aside class="panel kg-side">
@@ -834,7 +888,21 @@ onBeforeUnmount(() => {
 }
 
 .kg-stats {
-  flex: 1;
+  flex: 1 1 100%;
+  order: 10;
+}
+
+.kg-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pager-page {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 52px;
+  text-align: center;
 }
 
 .stat-chip {

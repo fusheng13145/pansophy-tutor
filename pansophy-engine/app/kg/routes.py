@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.common.contract import EngineResponse
 from app.kg.review import KgValidationError, ReviewService, build_review_service
+from app.kg.subgraph import SubgraphService, build_subgraph_service
 from app.kg.schema import (
     EntityType,
     KnowledgeNode,
@@ -64,6 +65,10 @@ def get_review_service() -> ReviewService:
     return build_review_service()
 
 
+def get_subgraph_service() -> SubgraphService:
+    return build_subgraph_service()
+
+
 def _operator(request: Request) -> str | None:
     return request.headers.get("X-Username")
 
@@ -84,6 +89,25 @@ def list_relations(course_ref: str,
                    service: ReviewService = Depends(get_review_service)) -> EngineResponse:
     relations = service.list_relations(course_ref)
     return EngineResponse(data={"relations": [r.model_dump(mode="json") for r in relations]})
+
+
+@router.get("/catalog")
+def graph_catalog(course_ref: str, chapter: str | None = None, max_samples: int = 4,
+                  service: SubgraphService = Depends(get_subgraph_service)) -> EngineResponse:
+    return EngineResponse(data=service.catalog(
+        course_ref, chapter=chapter, max_samples=max_samples,
+    ))
+
+
+@router.get("/subgraph")
+def graph_subgraph(course_ref: str, mode: str = "overview",
+                   chapter: str | None = None, page: int = 1,
+                   page_size: int = 80, anchor: str | None = None,
+                   service: SubgraphService = Depends(get_subgraph_service)) -> EngineResponse:
+    return EngineResponse(data=service.subgraph(
+        course_ref, mode=mode, chapter=chapter,
+        page=page, page_size=page_size, anchor=anchor,
+    ))
 
 
 @router.get("/suggestions")

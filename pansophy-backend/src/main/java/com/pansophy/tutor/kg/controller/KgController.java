@@ -49,6 +49,28 @@ public class KgController {
         return ApiResponse.ok(kgService.listRelations(courseId));
     }
 
+    /**
+     * 图谱展示子图：服务端按 overview / chapter / browse 模式返回受限节点与关系。
+     * `browse` 为按页浏览，`hasMore` 表示是否有下一页；前端不再拉取全量节点。
+     */
+    @GetMapping("/subgraph")
+    public ApiResponse<JsonNode> subgraph(@PathVariable Long courseId,
+                                          @RequestParam(defaultValue = "overview") String mode,
+                                          @RequestParam(required = false) String chapter,
+                                          @RequestParam(defaultValue = "1") int page,
+                                          @RequestParam(defaultValue = "80") int pageSize,
+                                          @RequestParam(required = false) String anchor) {
+        return ApiResponse.ok(kgService.subgraph(courseId, mode, chapter, page, pageSize, anchor));
+    }
+
+    /** 目录树：章 / 节计数 + 每节代表知识点，避免为画树而拉全量节点。 */
+    @GetMapping("/catalog")
+    public ApiResponse<JsonNode> catalog(@PathVariable Long courseId,
+                                         @RequestParam(required = false) String chapter,
+                                         @RequestParam(defaultValue = "4") int maxSamples) {
+        return ApiResponse.ok(kgService.catalog(courseId, chapter, maxSamples));
+    }
+
     @GetMapping("/suggestions")
     public ApiResponse<JsonNode> suggestions(@PathVariable Long courseId) {
         return ApiResponse.ok(kgService.suggestMerges(courseId));

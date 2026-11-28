@@ -166,4 +166,50 @@ class KgServiceTest {
         assert path.getValue().contains("course_ref=CS101");
         assert !path.getValue().contains("status=");
     }
+
+    @Test
+    void subgraphForwardsModeChapterPageAndClampsPageSize() {
+        JsonNode data = mapper.createObjectNode().put("mode", "browse");
+        when(engineClient.get(anyString())).thenReturn(envelope(data));
+
+        JsonNode result = service.subgraph(1L, "browse", "4", 2, 999, "IP");
+
+        assertSame(data, result);
+        ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
+        verify(engineClient).get(path.capture());
+        String url = path.getValue();
+        assert url.contains("/api/v1/kg/subgraph");
+        assert url.contains("course_ref=CS101");
+        assert url.contains("mode=browse");
+        assert url.contains("chapter=4");
+        assert url.contains("page=2");
+        assert url.contains("page_size=200");
+        assert url.contains("anchor=IP");
+    }
+
+    @Test
+    void subgraphRejectsUnknownMode() {
+        com.pansophy.tutor.common.exception.BusinessException ex =
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        com.pansophy.tutor.common.exception.BusinessException.class,
+                        () -> service.subgraph(1L, "full", null, 1, 80, null));
+        assertEquals(com.pansophy.tutor.common.exception.ErrorCode.BAD_REQUEST, ex.getCode());
+    }
+
+    @Test
+    void catalogForwardsChapterAndMaxSamples() {
+        JsonNode data = mapper.createObjectNode().put("totalNodes", 421);
+        when(engineClient.get(anyString())).thenReturn(envelope(data));
+
+        JsonNode result = service.catalog(1L, "4", 4);
+
+        assertSame(data, result);
+        ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
+        verify(engineClient).get(path.capture());
+        String url = path.getValue();
+        assert url.contains("/api/v1/kg/catalog");
+        assert url.contains("course_ref=CS101");
+        assert url.contains("chapter=4");
+        assert url.contains("max_samples=4");
+    }
 }

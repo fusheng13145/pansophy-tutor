@@ -45,6 +45,9 @@ public class KgService {
             Set.of("CONTAINS", "INCLUDES", "IS_A", "BELONGS_TO", "USED_FOR",
                     "PRECEDES", "SIBLING", "RELATED");
 
+    /** 图谱展示子图模式。 */
+    private static final Set<String> SUBGRAPH_MODES = Set.of("overview", "chapter", "browse");
+
     private final CourseService courseService;
     private final EngineClient engineClient;
     private final OperationLogWriter auditWriter;
@@ -72,6 +75,40 @@ public class KgService {
         String courseRef = courseService.requireCourseEntity(courseId).getCode();
         String path = UriComponentsBuilder.fromPath(BASE + "/relations")
                 .queryParam("course_ref", courseRef)
+                .build().toUriString();
+        return engineClient.get(path).data();
+    }
+
+    /**
+     * 图谱展示子图（服务端抽样 / 章节邻域 / 分页窗口）。
+     *
+     * <p>浏览模式按页返回节点及页内关系，避免前端一次性拿到整门课程 2,726 节点；
+     * `overview` 与 `chapter` 仍只返回受限预算，页码仅用于透传。</p>
+     */
+    public JsonNode subgraph(Long courseId, String mode, String chapter,
+                             int page, int pageSize, String anchor) {
+        if (mode == null || !SUBGRAPH_MODES.contains(mode)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的子图模式：" + mode);
+        }
+        String courseRef = courseService.requireCourseEntity(courseId).getCode();
+        String path = UriComponentsBuilder.fromPath(BASE + "/subgraph")
+                .queryParam("course_ref", courseRef)
+                .queryParam("mode", mode)
+                .queryParamIfPresent("chapter", Optional.ofNullable(blankToNull(chapter)))
+                .queryParamIfPresent("anchor", Optional.ofNullable(blankToNull(anchor)))
+                .queryParam("page", Math.max(1, page))
+                .queryParam("page_size", Math.max(20, Math.min(200, pageSize)))
+                .build().toUriString();
+        return engineClient.get(path).data();
+    }
+
+    /** 层次树目录：章 / 节计数与每节代表知识点，服务端只返回目录所需数据。 */
+    public JsonNode catalog(Long courseId, String chapter, int maxSamples) {
+        String courseRef = courseService.requireCourseEntity(courseId).getCode();
+        String path = UriComponentsBuilder.fromPath(BASE + "/catalog")
+                .queryParam("course_ref", courseRef)
+                .queryParamIfPresent("chapter", Optional.ofNullable(blankToNull(chapter)))
+                .queryParam("max_samples", Math.max(0, Math.min(8, maxSamples)))
                 .build().toUriString();
         return engineClient.get(path).data();
     }
@@ -255,5 +292,9 @@ public class KgService {
 
     private static String encode(String value) {
         return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }

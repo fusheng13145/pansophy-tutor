@@ -1,6 +1,7 @@
 import request from './request'
 import type {
   ApiResponse,
+  KgCatalog,
   KgMergePayload,
   KgNodeCreatePayload,
   KgNodeGraph,
@@ -8,6 +9,7 @@ import type {
   KgRelationGraph,
   KgRelationPayload,
   KgStatusPayload,
+  KgSubgraph,
 } from './types'
 
 /** 查询课程图谱节点（VZ-1 / CR-1）；status 可选，按治理状态过滤。 */
@@ -20,6 +22,29 @@ export function fetchKgNodes(courseId: number, status?: string) {
 /** 查询课程图谱关系边（VZ-3 / CR-5）。 */
 export function fetchKgRelations(courseId: number) {
   return request.get<unknown, ApiResponse<KgRelationGraph>>(`/courses/${courseId}/kg/relations`)
+}
+
+/** 服务端子图：overview 抽样、chapter 邻域、browse 分页窗口。 */
+export function fetchKgSubgraph(
+  courseId: number,
+  params: {
+    mode: 'overview' | 'chapter' | 'browse'
+    chapter?: string
+    page?: number
+    pageSize?: number
+    anchor?: string
+  },
+) {
+  return request.get<unknown, ApiResponse<KgSubgraph>>(`/courses/${courseId}/kg/subgraph`, {
+    params,
+  })
+}
+
+/** 服务端目录树：章 / 节计数与每节代表知识点。 */
+export function fetchKgCatalog(courseId: number, params: { chapter?: string; maxSamples?: number } = {}) {
+  return request.get<unknown, ApiResponse<KgCatalog>>(`/courses/${courseId}/kg/catalog`, {
+    params,
+  })
 }
 
 /** 手动录入知识点（CR-2）。 */

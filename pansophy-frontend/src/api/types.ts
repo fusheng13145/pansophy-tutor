@@ -346,6 +346,8 @@ export interface KgNodeView {
   course_ref: string | null
   chapter_ref: string | null
   provenance: KgProvenance | null
+  /** 服务端子图返回的全局度数，用于标签分级。 */
+  degree?: number
 }
 
 /** 图谱关系边（引擎 KnowledgeRelation 透传）。 */
@@ -366,6 +368,52 @@ export interface KgNodeGraph {
 /** 图谱关系集响应信封 data。 */
 export interface KgRelationGraph {
   relations: KgRelationView[]
+}
+
+/** 服务端图谱子图：overview / chapter / browse 三种模式的统一返回。 */
+export interface KgSubgraph {
+  mode: 'overview' | 'chapter' | 'browse'
+  chapter: string | null
+  chapterName: string
+  anchor?: string | null
+  page: number
+  pageSize: number
+  pageCount: number
+  nodes: KgNodeView[]
+  relations: KgRelationView[]
+  /** 当前筛选范围（全课程或某章）的知识点总数。 */
+  scopeNodes: number
+  sampled: boolean
+  hasMore: boolean
+  totalNodes: number
+  totalRelations: number
+  relationTypeCounts: Record<string, number>
+}
+
+/** 目录树中的节：计数 + 每节代表知识点。 */
+export interface KgCatalogSection {
+  name: string
+  knowledgeCount: number
+  /** 目录只带代表知识点的名称与类型，不返回完整节点字段。 */
+  samples: Array<Pick<KgNodeView, 'name' | 'type'>>
+}
+
+/** 目录树中的章。 */
+export interface KgCatalogChapter {
+  code: string
+  name: string
+  knowledgeCount: number
+  sections: KgCatalogSection[]
+}
+
+/** 服务端目录树数据，前端不再为画树拉取全量节点。 */
+export interface KgCatalog {
+  chapters: KgCatalogChapter[]
+  chapter: string | null
+  chapterName: string
+  totalNodes: number
+  totalRelations: number
+  relationTypeCounts: Record<string, number>
 }
 
 /** 知识点新增请求（CR-2）。 */
