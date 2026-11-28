@@ -1,0 +1,1319 @@
+{
+  "source": {
+    "name": "计算机网络第八版谢希仁.docx",
+    "path": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-backend\\data\\uploads\\计算机网络第八版谢希仁.docx",
+    "size_bytes": 9095806,
+    "sha256": "38B973965656B918A50DACA79D34E9A76B34FAC7FDF7BFF8942813D67DF43075"
+  },
+  "parse": {
+    "chunk_count": 1846,
+    "section_count": 204,
+    "char_count": 772412
+  },
+  "chapters": [
+    {
+      "chapter": "前言/未归类",
+      "sections": 1,
+      "chunks": 5,
+      "chars": 1998
+    },
+    {
+      "chapter": "第1章",
+      "sections": 20,
+      "chunks": 152,
+      "chars": 63228
+    },
+    {
+      "chapter": "第2章",
+      "sections": 16,
+      "chunks": 109,
+      "chars": 45478
+    },
+    {
+      "chapter": "第3章",
+      "sections": 23,
+      "chunks": 174,
+      "chars": 70534
+    },
+    {
+      "chapter": "第4章",
+      "sections": 35,
+      "chunks": 362,
+      "chars": 152785
+    },
+    {
+      "chapter": "第5章",
+      "sections": 26,
+      "chunks": 187,
+      "chars": 77509
+    },
+    {
+      "chapter": "第6章",
+      "sections": 34,
+      "chunks": 289,
+      "chars": 121342
+    },
+    {
+      "chapter": "第7章",
+      "sections": 20,
+      "chunks": 145,
+      "chars": 59032
+    },
+    {
+      "chapter": "第8章",
+      "sections": 17,
+      "chunks": 129,
+      "chars": 53296
+    },
+    {
+      "chapter": "第9章",
+      "sections": 9,
+      "chunks": 174,
+      "chars": 72290
+    },
+    {
+      "chapter": "附录C",
+      "sections": 1,
+      "chunks": 26,
+      "chars": 11540
+    },
+    {
+      "chapter": "附录A",
+      "sections": 1,
+      "chunks": 45,
+      "chars": 20955
+    },
+    {
+      "chapter": "附录B",
+      "sections": 1,
+      "chunks": 49,
+      "chars": 22425
+    }
+  ],
+  "sections": [
+    {
+      "section": "未标注",
+      "chapter": "前言/未归类",
+      "chunks": 5,
+      "chars": 1998
+    },
+    {
+      "section": "1.7.5 TCP /IP 的体系结构",
+      "chapter": "第1章",
+      "chunks": 16,
+      "chars": 7435
+    },
+    {
+      "section": "2.6.3 FTTx 技术",
+      "chapter": "第2章",
+      "chunks": 13,
+      "chars": 5526
+    },
+    {
+      "section": "3.5.4 使用以太网进行宽带接入",
+      "chapter": "第3章",
+      "chunks": 18,
+      "chars": 7673
+    },
+    {
+      "section": "4.2.4 地址解析协议ARP",
+      "chapter": "第4章",
+      "chunks": 13,
+      "chars": 5454
+    },
+    {
+      "section": "4.4.2 ICMP 的应用举例",
+      "chapter": "第4章",
+      "chunks": 8,
+      "chars": 3500
+    },
+    {
+      "section": "4.5.3 从IPv4向 IPv6过渡",
+      "chapter": "第4章",
+      "chunks": 7,
+      "chars": 2883
+    },
+    {
+      "section": "4.10 软件定义网络SDN 简介",
+      "chapter": "第4章",
+      "chunks": 52,
+      "chars": 23499
+    },
+    {
+      "section": "5.9.3 TCP 的有限状态机",
+      "chapter": "第5章",
+      "chunks": 32,
+      "chars": 14600
+    },
+    {
+      "section": "6.5.2 简单邮件传送协议 SMTP",
+      "chapter": "第6章",
+      "chunks": 8,
+      "chars": 3441
+    },
+    {
+      "section": "6.9.4 在P2P 对等方中搜索对象",
+      "chapter": "第6章",
+      "chunks": 30,
+      "chars": 12984
+    },
+    {
+      "section": "7.7 一些未来的发展方向",
+      "chapter": "第7章",
+      "chunks": 13,
+      "chars": 5655
+    },
+    {
+      "section": "8.3.4 实时运输控制协议 RTCP",
+      "chapter": "第8章",
+      "chunks": 9,
+      "chars": 4037
+    },
+    {
+      "section": "8.4.4 区分服务DiffServ",
+      "chapter": "第8章",
+      "chunks": 24,
+      "chars": 10247
+    },
+    {
+      "section": "9.5 移动通信的展望",
+      "chapter": "第9章",
+      "chunks": 16,
+      "chars": 7001
+    },
+    {
+      "section": "附 录C 参考文献与网址",
+      "chapter": "附录C",
+      "chunks": 26,
+      "chars": 11540
+    },
+    {
+      "section": "第 1 章 概述",
+      "chapter": "第1章",
+      "chunks": 1,
+      "chars": 395
+    },
+    {
+      "section": "1.1 计算机网络在信息时代中的作用",
+      "chapter": "第1章",
+      "chunks": 10,
+      "chars": 4147
+    },
+    {
+      "section": "1.2.1 网络的网络",
+      "chapter": "第1章",
+      "chunks": 5,
+      "chars": 2160
+    },
+    {
+      "section": "1.2.2 互联网基础结构发展的三个阶段",
+      "chapter": "第1章",
+      "chunks": 13,
+      "chars": 5149
+    },
+    {
+      "section": "1.2.3 互联网的标准化工作",
+      "chapter": "第1章",
+      "chunks": 8,
+      "chars": 3155
+    },
+    {
+      "section": "1.3 互联网的组成",
+      "chapter": "第1章",
+      "chunks": 1,
+      "chars": 264
+    },
+    {
+      "section": "1.3.1 互联网的边缘部分",
+      "chapter": "第1章",
+      "chunks": 8,
+      "chars": 3180
+    },
+    {
+      "section": "1.3.2 互联网的核心部分",
+      "chapter": "第1章",
+      "chunks": 18,
+      "chars": 7614
+    },
+    {
+      "section": "1.4 计算机网络在我国的发展",
+      "chapter": "第1章",
+      "chunks": 7,
+      "chars": 3093
+    },
+    {
+      "section": "1.5.1 计算机网络的定义",
+      "chapter": "第1章",
+      "chunks": 2,
+      "chars": 609
+    },
+    {
+      "section": "1.5.2 几种不同类别的计算机网络",
+      "chapter": "第1章",
+      "chunks": 5,
+      "chars": 1925
+    },
+    {
+      "section": "1.6 计算机网络的性能",
+      "chapter": "第1章",
+      "chunks": 1,
+      "chars": 124
+    },
+    {
+      "section": "1.6.1 计算机网络的性能指标",
+      "chapter": "第1章",
+      "chunks": 20,
+      "chars": 8688
+    },
+    {
+      "section": "1.6.2 计算机网络的非性能特征",
+      "chapter": "第1章",
+      "chunks": 2,
+      "chars": 699
+    },
+    {
+      "section": "1.7 计算机网络体系结构",
+      "chapter": "第1章",
+      "chunks": 1,
+      "chars": 77
+    },
+    {
+      "section": "1.7.1 计算机网络体系结构的形成",
+      "chapter": "第1章",
+      "chunks": 6,
+      "chars": 2771
+    },
+    {
+      "section": "1.7.2 协议与划分层次",
+      "chapter": "第1章",
+      "chunks": 8,
+      "chars": 3449
+    },
+    {
+      "section": "1.7.3 具有五层协议的体系结构",
+      "chapter": "第1章",
+      "chunks": 13,
+      "chars": 5591
+    },
+    {
+      "section": "1.7.4 实体、协议、服务和服务访问点",
+      "chapter": "第1章",
+      "chunks": 7,
+      "chars": 2703
+    },
+    {
+      "section": "第 2 章 物理层",
+      "chapter": "第2章",
+      "chunks": 1,
+      "chars": 215
+    },
+    {
+      "section": "2.1 物理层的基本概念",
+      "chapter": "第2章",
+      "chunks": 2,
+      "chars": 928
+    },
+    {
+      "section": "2.2.1 数据通信系统的模型",
+      "chapter": "第2章",
+      "chunks": 4,
+      "chars": 1648
+    },
+    {
+      "section": "2.2.2 有关信道的几个基本概念",
+      "chapter": "第2章",
+      "chunks": 4,
+      "chars": 1918
+    },
+    {
+      "section": "2.2.3 信道的极限容量",
+      "chapter": "第2章",
+      "chunks": 8,
+      "chars": 3315
+    },
+    {
+      "section": "2.3 物理层下面的传输媒体",
+      "chapter": "第2章",
+      "chunks": 1,
+      "chars": 439
+    },
+    {
+      "section": "2.3.1 导引型传输媒体",
+      "chapter": "第2章",
+      "chunks": 14,
+      "chars": 6016
+    },
+    {
+      "section": "2.3.2 非导引型传输媒体",
+      "chapter": "第2章",
+      "chunks": 14,
+      "chars": 5719
+    },
+    {
+      "section": "2.4.1 频分复用、时分复用和统计时分复用",
+      "chapter": "第2章",
+      "chunks": 10,
+      "chars": 3968
+    },
+    {
+      "section": "2.4.2 波分复用",
+      "chapter": "第2章",
+      "chunks": 4,
+      "chars": 1886
+    },
+    {
+      "section": "2.4.3 码分复用",
+      "chapter": "第2章",
+      "chunks": 8,
+      "chars": 3209
+    },
+    {
+      "section": "2.5 数字传输系统",
+      "chapter": "第2章",
+      "chunks": 8,
+      "chars": 3264
+    },
+    {
+      "section": "2.6 宽带接入技术",
+      "chapter": "第2章",
+      "chunks": 1,
+      "chars": 451
+    },
+    {
+      "section": "2.6.1 ADSL 技术",
+      "chapter": "第2章",
+      "chunks": 12,
+      "chars": 5103
+    },
+    {
+      "section": "2.6.2 光纤同轴混合网 (HFC 网 )",
+      "chapter": "第2章",
+      "chunks": 5,
+      "chars": 1873
+    },
+    {
+      "section": "第3章 数据链路层",
+      "chapter": "第3章",
+      "chunks": 4,
+      "chars": 1792
+    },
+    {
+      "section": "3.1 数据链路层的几个共同问题",
+      "chapter": "第3章",
+      "chunks": 1,
+      "chars": 52
+    },
+    {
+      "section": "3.1.1 数据链路和帧",
+      "chapter": "第3章",
+      "chunks": 3,
+      "chars": 1413
+    },
+    {
+      "section": "3.1.2 三个基本问题",
+      "chapter": "第3章",
+      "chunks": 19,
+      "chars": 7618
+    },
+    {
+      "section": "3.2 点对点协议 PPP",
+      "chapter": "第3章",
+      "chunks": 1,
+      "chars": 193
+    },
+    {
+      "section": "3.2.1 PPP 协议的特点",
+      "chapter": "第3章",
+      "chunks": 7,
+      "chars": 3019
+    },
+    {
+      "section": "3.2.2 PPP 协议的帧格式",
+      "chapter": "第3章",
+      "chunks": 5,
+      "chars": 2120
+    },
+    {
+      "section": "3.2.3 PPP协议的工作状态",
+      "chapter": "第3章",
+      "chunks": 7,
+      "chars": 2894
+    },
+    {
+      "section": "3.3 使用广播信道的数据链路层",
+      "chapter": "第3章",
+      "chunks": 1,
+      "chars": 77
+    },
+    {
+      "section": "3.3.1 局域网的数据链路层",
+      "chapter": "第3章",
+      "chunks": 13,
+      "chars": 5240
+    },
+    {
+      "section": "3.3.2 CSMA/CD协 议",
+      "chapter": "第3章",
+      "chunks": 21,
+      "chars": 8671
+    },
+    {
+      "section": "3.3.3 使用集线器的星形拓扑",
+      "chapter": "第3章",
+      "chunks": 6,
+      "chars": 2300
+    },
+    {
+      "section": "3.3.4 以太网的信道利用率",
+      "chapter": "第3章",
+      "chunks": 4,
+      "chars": 1591
+    },
+    {
+      "section": "3.3.5 以太网的MAC 层",
+      "chapter": "第3章",
+      "chunks": 23,
+      "chars": 9347
+    },
+    {
+      "section": "3.4 扩展的以太网",
+      "chapter": "第3章",
+      "chunks": 1,
+      "chars": 81
+    },
+    {
+      "section": "3.4.1 在物理层扩展以太网",
+      "chapter": "第3章",
+      "chunks": 5,
+      "chars": 1794
+    },
+    {
+      "section": "3.4.2 在数据链路层扩展以太网",
+      "chapter": "第3章",
+      "chunks": 11,
+      "chars": 4811
+    },
+    {
+      "section": "3.4.3 虚拟局域网",
+      "chapter": "第3章",
+      "chunks": 8,
+      "chars": 3524
+    },
+    {
+      "section": "3.5 高速以太网",
+      "chapter": "第3章",
+      "chunks": 1,
+      "chars": 96
+    },
+    {
+      "section": "3.5.1 100BASE-T 以太网",
+      "chapter": "第3章",
+      "chunks": 4,
+      "chars": 1610
+    },
+    {
+      "section": "3.5.2 吉比特以太网",
+      "chapter": "第3章",
+      "chunks": 5,
+      "chars": 1892
+    },
+    {
+      "section": "3.5.3 10吉比特以太网(10GbE) 和更快的以太网",
+      "chapter": "第3章",
+      "chunks": 6,
+      "chars": 2726
+    },
+    {
+      "section": "第 4 章 网络层",
+      "chapter": "第4章",
+      "chunks": 1,
+      "chars": 330
+    },
+    {
+      "section": "4.1.1 网络层提供的两种服务",
+      "chapter": "第4章",
+      "chunks": 8,
+      "chars": 2903
+    },
+    {
+      "section": "4.1.2 网络层的两个层面",
+      "chapter": "第4章",
+      "chunks": 7,
+      "chars": 2656
+    },
+    {
+      "section": "4.2 网际协议 IP",
+      "chapter": "第4章",
+      "chunks": 3,
+      "chars": 1216
+    },
+    {
+      "section": "4.2.1 虚拟互连网络",
+      "chapter": "第4章",
+      "chunks": 8,
+      "chars": 3650
+    },
+    {
+      "section": "4.2.2 IP地 址",
+      "chapter": "第4章",
+      "chunks": 34,
+      "chars": 15063
+    },
+    {
+      "section": "4.2.3 IP地址与MAC 地址",
+      "chapter": "第4章",
+      "chunks": 8,
+      "chars": 3190
+    },
+    {
+      "section": "4.2.5 IP数据报的格式",
+      "chapter": "第4章",
+      "chunks": 17,
+      "chars": 7029
+    },
+    {
+      "section": "4.3 IP 层转发分组的过程",
+      "chapter": "第4章",
+      "chunks": 1,
+      "chars": 3
+    },
+    {
+      "section": "4.3.1 基于终点的转发",
+      "chapter": "第4章",
+      "chunks": 8,
+      "chars": 3409
+    },
+    {
+      "section": "4.3.2 最长前缀匹配",
+      "chapter": "第4章",
+      "chunks": 9,
+      "chars": 3800
+    },
+    {
+      "section": "4.3.3 使用二叉线索查找转发表",
+      "chapter": "第4章",
+      "chunks": 6,
+      "chars": 2508
+    },
+    {
+      "section": "4.4 网际控制报文协议 ICMP",
+      "chapter": "第4章",
+      "chunks": 1,
+      "chars": 392
+    },
+    {
+      "section": "4.4.1 ICMP 报文的种类",
+      "chapter": "第4章",
+      "chunks": 7,
+      "chars": 2632
+    },
+    {
+      "section": "4.5.1 IPv6 的基本首部",
+      "chapter": "第4章",
+      "chunks": 9,
+      "chars": 3872
+    },
+    {
+      "section": "4.5.2 IPv6的地址",
+      "chapter": "第4章",
+      "chunks": 9,
+      "chars": 4173
+    },
+    {
+      "section": "4.6 互联网的路由选择协议",
+      "chapter": "第4章",
+      "chunks": 1,
+      "chars": 131
+    },
+    {
+      "section": "4.6.1 有关路由选择协议的几个基本概念",
+      "chapter": "第4章",
+      "chunks": 10,
+      "chars": 3854
+    },
+    {
+      "section": "4.6.2 内部网关协议RIP",
+      "chapter": "第4章",
+      "chunks": 17,
+      "chars": 7319
+    },
+    {
+      "section": "4.6.3 内部网关协议OSPF",
+      "chapter": "第4章",
+      "chunks": 15,
+      "chars": 6243
+    },
+    {
+      "section": "4.6.4 外部网关协议 BGP",
+      "chapter": "第4章",
+      "chunks": 29,
+      "chars": 12442
+    },
+    {
+      "section": "4.6.5 路由器的构成 扫一扫",
+      "chapter": "第4章",
+      "chunks": 13,
+      "chars": 5379
+    },
+    {
+      "section": "4.7.1 IP 多播的基本概念",
+      "chapter": "第4章",
+      "chunks": 6,
+      "chars": 2290
+    },
+    {
+      "section": "4.7.2 在局域网上进行硬件多播",
+      "chapter": "第4章",
+      "chunks": 2,
+      "chars": 708
+    },
+    {
+      "section": "4.7.3 网际组管理协议IGMP 和多播路由选择协议 扫一扫",
+      "chapter": "第4章",
+      "chunks": 19,
+      "chars": 8053
+    },
+    {
+      "section": "4.8.1 虚拟专用网VPN",
+      "chapter": "第4章",
+      "chunks": 9,
+      "chars": 3978
+    },
+    {
+      "section": "4.8.2 网络地址转换",
+      "chapter": "第4章",
+      "chunks": 9,
+      "chars": 3653
+    },
+    {
+      "section": "4.9 多协议标签交换MPLS",
+      "chapter": "第4章",
+      "chunks": 2,
+      "chars": 764
+    },
+    {
+      "section": "4.9.1 MPLS的工作原理",
+      "chapter": "第4章",
+      "chunks": 9,
+      "chars": 3854
+    },
+    {
+      "section": "4.9.2 MPLS 首部的位置与格式",
+      "chapter": "第4章",
+      "chunks": 2,
+      "chars": 954
+    },
+    {
+      "section": "4.9.3 新一代的MPLS",
+      "chapter": "第4章",
+      "chunks": 3,
+      "chars": 1001
+    },
+    {
+      "section": "第 5 章 运输层",
+      "chapter": "第5章",
+      "chunks": 1,
+      "chars": 354
+    },
+    {
+      "section": "5.1.1 进程之间的通信",
+      "chapter": "第5章",
+      "chunks": 7,
+      "chars": 2635
+    },
+    {
+      "section": "5.1.2 运输层的两个主要协议",
+      "chapter": "第5章",
+      "chunks": 3,
+      "chars": 1238
+    },
+    {
+      "section": "5.1.3 运输层的端口",
+      "chapter": "第5章",
+      "chunks": 10,
+      "chars": 3493
+    },
+    {
+      "section": "5.2.1 UDP 概述",
+      "chapter": "第5章",
+      "chunks": 7,
+      "chars": 2855
+    },
+    {
+      "section": "5.2.2 UDP的首部格式",
+      "chapter": "第5章",
+      "chunks": 6,
+      "chars": 2446
+    },
+    {
+      "section": "5.3 传输控制协议 TCP 概述",
+      "chapter": "第5章",
+      "chunks": 1,
+      "chars": 68
+    },
+    {
+      "section": "5.3.1 TCP最主要的特点",
+      "chapter": "第5章",
+      "chunks": 5,
+      "chars": 1959
+    },
+    {
+      "section": "5.3.2 TCP 的连接",
+      "chapter": "第5章",
+      "chunks": 4,
+      "chars": 1731
+    },
+    {
+      "section": "5.4 可靠传输的工作原理",
+      "chapter": "第5章",
+      "chunks": 1,
+      "chars": 351
+    },
+    {
+      "section": "5.4.1 停止等待协议",
+      "chapter": "第5章",
+      "chunks": 10,
+      "chars": 4491
+    },
+    {
+      "section": "5.4.2 连 续ARQ 协 议",
+      "chapter": "第5章",
+      "chunks": 3,
+      "chars": 1111
+    },
+    {
+      "section": "5.5 TCP 报文段的首部格式",
+      "chapter": "第5章",
+      "chunks": 16,
+      "chars": 6902
+    },
+    {
+      "section": "5.6 TCP 可靠传输的实现",
+      "chapter": "第5章",
+      "chunks": 1,
+      "chars": 222
+    },
+    {
+      "section": "5.6.1 以字节为单位的滑动窗口",
+      "chapter": "第5章",
+      "chunks": 13,
+      "chars": 5583
+    },
+    {
+      "section": "5.6.2 超时重传时间的选择",
+      "chapter": "第5章",
+      "chunks": 6,
+      "chars": 2449
+    },
+    {
+      "section": "5.6.3 选择确认SACK",
+      "chapter": "第5章",
+      "chunks": 4,
+      "chars": 1504
+    },
+    {
+      "section": "5.7.1 利用滑动窗口实现流量控制",
+      "chapter": "第5章",
+      "chunks": 4,
+      "chars": 1805
+    },
+    {
+      "section": "5.7.2 TCP的传输效率",
+      "chapter": "第5章",
+      "chunks": 5,
+      "chars": 1835
+    },
+    {
+      "section": "5.8.1 拥塞控制的 一般原理",
+      "chapter": "第5章",
+      "chunks": 12,
+      "chars": 4772
+    },
+    {
+      "section": "5.8.2 TCP的拥塞控制方法",
+      "chapter": "第5章",
+      "chunks": 17,
+      "chars": 7109
+    },
+    {
+      "section": "5.8.3 主动队列管理AQM",
+      "chapter": "第5章",
+      "chunks": 5,
+      "chars": 2106
+    },
+    {
+      "section": "5.9 TCP 的运输连接管理",
+      "chapter": "第5章",
+      "chunks": 1,
+      "chars": 337
+    },
+    {
+      "section": "5.9.1 TCP 的连接建立",
+      "chapter": "第5章",
+      "chunks": 6,
+      "chars": 2624
+    },
+    {
+      "section": "5.9.2 TCP的连接释放",
+      "chapter": "第5章",
+      "chunks": 7,
+      "chars": 2929
+    },
+    {
+      "section": "第6章 应用层",
+      "chapter": "第6章",
+      "chunks": 5,
+      "chars": 1892
+    },
+    {
+      "section": "6.1.1 域名系统概述",
+      "chapter": "第6章",
+      "chunks": 5,
+      "chars": 1856
+    },
+    {
+      "section": "6.1.2 互联网的域名结构",
+      "chapter": "第6章",
+      "chunks": 10,
+      "chars": 4061
+    },
+    {
+      "section": "6.1.3 域名服务器",
+      "chapter": "第6章",
+      "chunks": 17,
+      "chars": 7526
+    },
+    {
+      "section": "6.2.1 FTP概述",
+      "chapter": "第6章",
+      "chunks": 3,
+      "chars": 1247
+    },
+    {
+      "section": "6.2.2 FTP的基本工作原理",
+      "chapter": "第6章",
+      "chunks": 5,
+      "chars": 2123
+    },
+    {
+      "section": "6.2.3 简单文件传送协议 TFTP",
+      "chapter": "第6章",
+      "chunks": 3,
+      "chars": 1186
+    },
+    {
+      "section": "6.3 远程终端协议 TELNET",
+      "chapter": "第6章",
+      "chunks": 3,
+      "chars": 1415
+    },
+    {
+      "section": "6.4.1 万维网概述",
+      "chapter": "第6章",
+      "chunks": 8,
+      "chars": 3061
+    },
+    {
+      "section": "6.4.2 统一资源定位符URL",
+      "chapter": "第6章",
+      "chunks": 5,
+      "chars": 2214
+    },
+    {
+      "section": "6.4.3 超文本传送协议HTTP",
+      "chapter": "第6章",
+      "chunks": 28,
+      "chars": 11901
+    },
+    {
+      "section": "6.4.4 万维网的文档",
+      "chapter": "第6章",
+      "chunks": 21,
+      "chars": 8657
+    },
+    {
+      "section": "6.4.5 万维网的信息检索系统",
+      "chapter": "第6章",
+      "chunks": 10,
+      "chars": 4466
+    },
+    {
+      "section": "6.4.6 博客和微博",
+      "chapter": "第6章",
+      "chunks": 8,
+      "chars": 3116
+    },
+    {
+      "section": "6.4.7 社交网站",
+      "chapter": "第6章",
+      "chunks": 4,
+      "chars": 1695
+    },
+    {
+      "section": "6.5.1 电子邮件概述",
+      "chapter": "第6章",
+      "chunks": 13,
+      "chars": 5492
+    },
+    {
+      "section": "6.5.3 电子邮件的信息格式",
+      "chapter": "第6章",
+      "chunks": 2,
+      "chars": 828
+    },
+    {
+      "section": "6.5.4 邮件读取协议POP3 和 IMAP",
+      "chapter": "第6章",
+      "chunks": 6,
+      "chars": 2363
+    },
+    {
+      "section": "6.5.5 基于万维网的电子邮件",
+      "chapter": "第6章",
+      "chunks": 3,
+      "chars": 1010
+    },
+    {
+      "section": "6.5.6 通用互联网邮件扩充MIME",
+      "chapter": "第6章",
+      "chunks": 14,
+      "chars": 5767
+    },
+    {
+      "section": "6.6 动态主机配置协议 DHCP",
+      "chapter": "第6章",
+      "chunks": 10,
+      "chars": 4302
+    },
+    {
+      "section": "6.7.1 网络管理的基本概念",
+      "chapter": "第6章",
+      "chunks": 8,
+      "chars": 3556
+    },
+    {
+      "section": "6.7.2 管理信息结构 SMI",
+      "chapter": "第6章",
+      "chunks": 10,
+      "chars": 4247
+    },
+    {
+      "section": "6.7.3 管理信息库MIB",
+      "chapter": "第6章",
+      "chunks": 5,
+      "chars": 2240
+    },
+    {
+      "section": "6.7.4 SNMP的协议数据单元和报文",
+      "chapter": "第6章",
+      "chunks": 11,
+      "chars": 4948
+    },
+    {
+      "section": "6.8 应用进程跨越网络的通信",
+      "chapter": "第6章",
+      "chunks": 1,
+      "chars": 196
+    },
+    {
+      "section": "6.8.1 系统调用和应用编程接口",
+      "chapter": "第6章",
+      "chunks": 8,
+      "chars": 3449
+    },
+    {
+      "section": "6.8.2 几种常用的系统调用",
+      "chapter": "第6章",
+      "chunks": 6,
+      "chars": 2293
+    },
+    {
+      "section": "6.9 P2P 应 用",
+      "chapter": "第6章",
+      "chunks": 2,
+      "chars": 667
+    },
+    {
+      "section": "6.9.1 具有集中目录服务器的P2P 工作方式",
+      "chapter": "第6章",
+      "chunks": 4,
+      "chars": 1670
+    },
+    {
+      "section": "6.9.2 具有全分布式结构的P2P 文件共享程序",
+      "chapter": "第6章",
+      "chunks": 8,
+      "chars": 3242
+    },
+    {
+      "section": "6.9.3 P2P文件分发的分析",
+      "chapter": "第6章",
+      "chunks": 5,
+      "chars": 2231
+    },
+    {
+      "section": "第 7 章 网络安全",
+      "chapter": "第7章",
+      "chunks": 1,
+      "chars": 284
+    },
+    {
+      "section": "7.1 网络安全问题概述",
+      "chapter": "第7章",
+      "chunks": 1,
+      "chars": 34
+    },
+    {
+      "section": "7.1.1 计算机网络面临的安全性威胁",
+      "chapter": "第7章",
+      "chunks": 7,
+      "chars": 3048
+    },
+    {
+      "section": "7.1.2 安全的计算机网络",
+      "chapter": "第7章",
+      "chunks": 4,
+      "chars": 1733
+    },
+    {
+      "section": "7.1.3 数据加密模型",
+      "chapter": "第7章",
+      "chunks": 3,
+      "chars": 1285
+    },
+    {
+      "section": "7.2.1 对称密钥密码体制",
+      "chapter": "第7章",
+      "chunks": 4,
+      "chars": 1607
+    },
+    {
+      "section": "7.2.2 公钥密码体制",
+      "chapter": "第7章",
+      "chunks": 6,
+      "chars": 2292
+    },
+    {
+      "section": "7.3.1 报文鉴别",
+      "chapter": "第7章",
+      "chunks": 21,
+      "chars": 8865
+    },
+    {
+      "section": "7.3.2 实体鉴别",
+      "chapter": "第7章",
+      "chunks": 6,
+      "chars": 2488
+    },
+    {
+      "section": "7.4 密钥分配",
+      "chapter": "第7章",
+      "chunks": 1,
+      "chars": 253
+    },
+    {
+      "section": "7.4.1 对称密钥的分配",
+      "chapter": "第7章",
+      "chunks": 7,
+      "chars": 3233
+    },
+    {
+      "section": "7.4.2 公钥的分配",
+      "chapter": "第7章",
+      "chunks": 9,
+      "chars": 3700
+    },
+    {
+      "section": "7.5 互联网使用的安全协议",
+      "chapter": "第7章",
+      "chunks": 1,
+      "chars": 71
+    },
+    {
+      "section": "7.5.1 网络层安全协议",
+      "chapter": "第7章",
+      "chunks": 22,
+      "chars": 8896
+    },
+    {
+      "section": "7.5.2 运输层安全协议",
+      "chapter": "第7章",
+      "chunks": 21,
+      "chars": 8432
+    },
+    {
+      "section": "7.5.3 应用层安全协议",
+      "chapter": "第7章",
+      "chunks": 8,
+      "chars": 3428
+    },
+    {
+      "section": "7.6 系统安全：防火墙与入侵检测",
+      "chapter": "第7章",
+      "chunks": 1,
+      "chars": 208
+    },
+    {
+      "section": "7.6.1 防火墙",
+      "chapter": "第7章",
+      "chunks": 6,
+      "chars": 2439
+    },
+    {
+      "section": "7.6.2 入侵检测系统",
+      "chapter": "第7章",
+      "chunks": 3,
+      "chars": 1081
+    },
+    {
+      "section": "第 8 章 互联网上的音频/视频服务",
+      "chapter": "第8章",
+      "chunks": 1,
+      "chars": 315
+    },
+    {
+      "section": "8.1 概述",
+      "chapter": "第8章",
+      "chunks": 16,
+      "chars": 6548
+    },
+    {
+      "section": "8.2 流式存储音频/视频",
+      "chapter": "第8章",
+      "chunks": 2,
+      "chars": 914
+    },
+    {
+      "section": "8.2.1 具有元文件的万维网服务器",
+      "chapter": "第8章",
+      "chunks": 2,
+      "chars": 787
+    },
+    {
+      "section": "8.2.2 媒体服务器",
+      "chapter": "第8章",
+      "chunks": 8,
+      "chars": 3403
+    },
+    {
+      "section": "8.2.3 实时流式协议RTSP",
+      "chapter": "第8章",
+      "chunks": 4,
+      "chars": 1715
+    },
+    {
+      "section": "8.3 交互式音频/视频",
+      "chapter": "第8章",
+      "chunks": 1,
+      "chars": 94
+    },
+    {
+      "section": "8.3.1 IP电话概述",
+      "chapter": "第8章",
+      "chunks": 16,
+      "chars": 6774
+    },
+    {
+      "section": "8.3.2 IP电话所需要的几种应用协议",
+      "chapter": "第8章",
+      "chunks": 2,
+      "chars": 859
+    },
+    {
+      "section": "8.3.3 实时运输协议RTP",
+      "chapter": "第8章",
+      "chunks": 9,
+      "chars": 3599
+    },
+    {
+      "section": "8.3.6 会话发起协议 SIP",
+      "chapter": "第8章",
+      "chunks": 7,
+      "chars": 2955
+    },
+    {
+      "section": "8.4 改进“尽最大努力交付”的服务",
+      "chapter": "第8章",
+      "chunks": 1,
+      "chars": 102
+    },
+    {
+      "section": "8.4.1 使互联网提供服务质量",
+      "chapter": "第8章",
+      "chunks": 6,
+      "chars": 2416
+    },
+    {
+      "section": "8.4.2 调度和管制机制",
+      "chapter": "第8章",
+      "chunks": 11,
+      "chars": 4487
+    },
+    {
+      "section": "8.4.3 综合服务IntServ 与资源预留协议RSVP",
+      "chapter": "第8章",
+      "chunks": 10,
+      "chars": 4044
+    },
+    {
+      "section": "第 9 章 无线网络和移动网络",
+      "chapter": "第9章",
+      "chunks": 3,
+      "chars": 965
+    },
+    {
+      "section": "9.1 无线局域网WLAN",
+      "chapter": "第9章",
+      "chunks": 2,
+      "chars": 698
+    },
+    {
+      "section": "9.1.1 无线局域网的组成",
+      "chapter": "第9章",
+      "chunks": 68,
+      "chars": 29025
+    },
+    {
+      "section": "9.2 无线个人区域网WPAN",
+      "chapter": "第9章",
+      "chunks": 14,
+      "chars": 5430
+    },
+    {
+      "section": "9.3.1 蜂窝无线通信技术的发展简介",
+      "chapter": "第9章",
+      "chunks": 32,
+      "chars": 13049
+    },
+    {
+      "section": "9.3.2 LTE网络与互联网的连接",
+      "chapter": "第9章",
+      "chunks": 20,
+      "chars": 8632
+    },
+    {
+      "section": "9.4.1 移 动IP 的基本概念",
+      "chapter": "第9章",
+      "chunks": 16,
+      "chars": 6375
+    },
+    {
+      "section": "9.4.2 移动网络对高层协议的影响",
+      "chapter": "第9章",
+      "chunks": 3,
+      "chars": 1115
+    },
+    {
+      "section": "附 录 A 部分习题的解答",
+      "chapter": "附录A",
+      "chunks": 45,
+      "chars": 20955
+    },
+    {
+      "section": "附录B 英文缩写词",
+      "chapter": "附录B",
+      "chunks": 49,
+      "chars": 22425
+    }
+  ]
+}
