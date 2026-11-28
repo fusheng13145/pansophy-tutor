@@ -49,6 +49,24 @@ describe('buildHierarchy', () => {
     expect(roots.map((r) => r.name)).toEqual(['传输层'])
     expect(roots[0].children?.map((c) => c.name)).toEqual(['UDP协议'])
   })
+
+  it('无课程 / 章节节点时按 chapter 合成课程根与章节点', () => {
+    const nodes = [
+      node('TCP', 'CONCEPT', '第 5 章 传输层'),
+      node('UDP', 'CONCEPT', '第 5 章 传输层'),
+      node('DNS', 'CONCEPT', null),
+    ]
+    const roots = buildHierarchy(nodes, [], { courseName: '计算机网络' })
+
+    expect(roots).toHaveLength(1)
+    expect(roots[0].name).toBe('计算机网络')
+    const chapter = roots[0].children?.find((item) => item.type === 'CHAPTER')
+    expect(chapter?.name).toBe('第 5 章 传输层')
+    expect(chapter?.children?.map((item) => item.name)).toEqual(['TCP', 'UDP'])
+    const unclassified = roots[0].children?.find((item) => item.name === '未归类知识点')
+    expect(unclassified?.type).toBe('CHAPTER')
+    expect(unclassified?.children?.map((item) => item.name)).toEqual(['DNS'])
+  })
 })
 
 describe('collapseDenseGraph', () => {
@@ -78,5 +96,20 @@ describe('collapseDenseGraph', () => {
     const all = collapseDenseGraph(nodes, relations, { enabled: false })
     expect(all.nodes).toHaveLength(nodes.length)
     expect(all.hiddenCount).toBe(0)
+  })
+
+  it('无课程 / 章节骨架时按度数保留枢纽节点，不返回空图', () => {
+    const hub = node('核心概念', 'CONCEPT')
+    const leaves = Array.from({ length: 80 }, (_, i) => node(`概念${i}`, 'CONCEPT', '第 1 章'))
+    const allNodes = [hub, ...leaves]
+    const links = leaves.map((leaf) => rel(hub.name, leaf.name))
+
+    const slice = collapseDenseGraph(allNodes, links, { enabled: true })
+
+    expect(slice.nodes.length).toBeGreaterThan(0)
+    expect(slice.nodes.length).toBeLessThanOrEqual(40)
+    expect(slice.nodes.some((item) => item.name === hub.name)).toBe(true)
+    expect(slice.relations.length).toBeGreaterThan(0)
+    expect(slice.hiddenCount).toBe(allNodes.length - slice.nodes.length)
   })
 })

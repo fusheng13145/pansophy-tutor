@@ -33,17 +33,57 @@ const selectedName = ref<string | null>(null)
 const viewMode = ref<'force' | 'tree'>('force')
 const collapseEnabled = ref(true)
 
+const currentCourse = computed(() => courses.value.find((course) => course.id === courseId.value) ?? null)
+
 const chartRef = ref<HTMLDivElement | null>(null)
 
 type ChartInstance = {
   setOption: (option: unknown, opts?: { notMerge?: boolean }) => void
   resize: () => void
   dispose: () => void
-  on: (event: string, handler: (params: { data?: { id?: string | number } }) => void) => void
+  on: (
+    event: string,
+    handler: (params: {
+      data?: { id?: string | number }
+      dataIndex?: number
+    }) => void,
+  ) => void
+  getModel?: () => {
+    getSeriesByIndex: (index: number) => {
+      forceLayout?: { setFixed: (index: number) => void }
+      getData: () => {
+        indexOfName: (name: string) => number
+        getName: (index: number) => string
+        getItemLayout: (index: number) => number[] | undefined
+      }
+    }
+  }
 }
 
 let chartInstance: ChartInstance | null = null
 let echartsModule: Record<string, unknown> | null = null
+let dragStart: { id: string; x: number; y: number } | null = null
+
+function nodeLayout(id: string): number[] | null {
+  const data = (chartInstance as ChartInstance | null)
+    ?.getModel?.()
+    ?.getSeriesByIndex(0)
+    ?.getData()
+  if (!data) return null
+  const index = data.indexOfName(id)
+  if (index < 0) return null
+  return data.getItemLayout(index) ?? null
+}
+
+function eventNodeName(params: {
+  data?: { id?: string | number }
+  dataIndex?: number
+}): string | null {
+  if (params.data?.id != null) return String(params.data.id)
+  if (params.dataIndex == null) return null
+  const data = chartInstance?.getModel?.().getSeriesByIndex(0)?.getData()
+  return data ? data.getName(params.dataIndex) : null
+}
 
 /* -------------------------------- 派生数据 -------------------------------- */
 
@@ -78,7 +118,11 @@ const structuredGraph = computed(() =>
   }),
 )
 
-const hierarchyData = computed(() => buildHierarchy(visibleNodes.value, visibleRelations.value))
+const hierarchyData = computed(() =>
+  buildHierarchy(visibleNodes.value, visibleRelations.value, {
+    courseName: currentCourse.value?.name,
+  }),
+)
 
 const degreeOf = computed(() => {
   const degree = new Map<string, number>()
@@ -183,24 +227,41 @@ function toEchartTree(node: TreeNodeLike): Record<string, unknown> {
     name: node.name,
     symbolSize: node.type === 'COURSE' ? 14 : node.type === 'CHAPTER' ? 10 : 7,
     itemStyle: { color: NODE_COLOR[node.type] ?? '#8a8a94' },
+    label: node.type === 'COURSE'
+      ? { position: 'top', fontSize: 12, fontWeight: 'bold' }
+      : undefined,
     children: node.children?.map(toEchartTree),
   }
 }
 
 const chartOption = computed(() => {
   if (viewMode.value === 'tree') {
+    const roots = hierarchyData.value.map((node) => toEchartTree(node as unknown as TreeNodeLike))
+    // ECharts tree 的 data 只取一个根；无课程节点时 buildHierarchy 返回多根，
+    // 这里统一收口到一个课程根，避免只显示第一个节点。
+    const treeData = roots.length <= 1
+      ? roots
+      : [{
+          id: '__course_root__',
+          name: currentCourse.value?.name ?? '课程知识图谱',
+          symbolSize: 14,
+          itemStyle: { color: NODE_COLOR.COURSE },
+          label: { position: 'top', fontSize: 12, fontWeight: 'bold' },
+          children: roots,
+        }]
     return {
       tooltip: { trigger: 'item' },
       series: [
         {
           type: 'tree',
-          data: hierarchyData.value.map((node) => toEchartTree(node as unknown as TreeNodeLike)),
+          data: treeData,
           layout: 'orthogonal',
           orient: 'LR',
           roam: true,
-          initialTreeDepth: 3,
+          initialTreeDepth: 1,
           symbolSize: 8,
           label: { position: 'left', fontSize: 10, distance: 6 },
+          labelLayout: { hideOverlap: true },
           leaves: { label: { position: 'right', fontSize: 10 } },
           emphasis: { focus: 'descendant' },
           expandAndCollapse: true,
@@ -211,6 +272,7 @@ const chartOption = computed(() => {
   }
 
   const dense = visibleNodes.value.length > 40
+  const compact = visibleNodes.value.length <= 200
   const data = visibleNodes.value.map((node) => {
     const degree = degreeOf.value.get(node.name) ?? 0
     const size = 12 + Math.min(18, degree * 1.5)
@@ -220,8 +282,10 @@ const chartOption = computed(() => {
       name: node.name,
       category: categoryIndex(node.type),
       symbolSize: size,
+      draggable: true,
+      cursor: 'grab',
       itemStyle: { color: NODE_COLOR[node.type] ?? '#8a8a94' },
-      label: { show: showLabel, fontSize: 10 },
+      label: { show: showLabel, fontSize: 10, silent: true },
     }
   })
   const links = visibleRelations.value.map((rel) => ({
@@ -252,10 +316,24 @@ const chartOption = computed(() => {
         data,
         links,
         categories: NODE_CATEGORIES.map((t) => ({ name: NODE_TYPE_TEXT[t] ?? t })),
-        force: { repulsion: 240, edgeLength: 90, gravity: 0.08 },
+        force: {
+          // 精简后只有几十个节点，收缩斥力避免节点跑出画布；
+          // 大图保留较大斥力，靠缩放/平移浏览。
+          repulsion: compact ? 70 : 240,
+          edgeLength: compact ? 45 : 90,
+          gravity: compact ? 0.25 : 0.08,
+          // 力导向持续动画会不断把节点拉回原位，拖拽后立即回弹；
+          // 大图也会抢占主线程，统一关闭布局动画，拖拽落点保持稳定。
+          layoutAnimation: false,
+        },
         edgeSymbol: ['none', 'arrow'],
         edgeSymbolSize: 7,
-        emphasis: { focus: 'adjacency', lineStyle: { width: 2.2 } },
+        labelLayout: { hideOverlap: true },
+        emphasis: {
+          focus: 'adjacency',
+          label: { show: true, silent: true },
+          lineStyle: { width: 2.2 },
+        },
       },
     ],
   }
@@ -280,6 +358,36 @@ async function renderChart() {
       chartInstance.on('click', (params) => {
         const id = params?.data?.id
         if (id != null) selectedName.value = String(id)
+      })
+      chartInstance.on('mousedown', (params) => {
+        const id = eventNodeName(params)
+        if (id == null) return
+        const point = nodeLayout(id)
+        dragStart = {
+          id,
+          x: point?.[0] ?? 0,
+          y: point?.[1] ?? 0,
+        }
+      })
+      chartInstance.on('mouseup', (params) => {
+        const start = dragStart
+        dragStart = null
+        if (!start) return
+        const id = eventNodeName(params)
+        if (id != null && id !== start.id) return
+        const point = nodeLayout(start.id)
+        if (!point) return
+        const moved = Math.abs(point[0] - start.x) + Math.abs(point[1] - start.y)
+        if (moved < 3) return
+        // ECharts 拖拽结束会 setUnfixed 并重新跑力导向；延迟一拍再固定，
+        // 让节点停在用户放下的位置，而不是被斥力拉回。
+        setTimeout(() => {
+          const series = chartInstance?.getModel?.().getSeriesByIndex(0)
+          const data = series?.getData()
+          if (!data) return
+          const index = data.indexOfName(start.id)
+          if (index >= 0) series?.forceLayout?.setFixed(index)
+        }, 0)
       })
     }
     chartInstance.setOption(chartOption.value, { notMerge: true })
