@@ -152,8 +152,8 @@ function pickUploadFile() {
 
 async function onUploadPicked(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+  const files = Array.from(input.files ?? [])
+  if (files.length === 0) return
   if (courseId.value == null) {
     error.value = '请先选择课程'
     input.value = ''
@@ -162,7 +162,7 @@ async function onUploadPicked(event: Event) {
 
   const resume = resumeTarget.value
   resumeTarget.value = null
-  if (resume != null && (file.name !== resume.fileName || file.size !== resume.fileSize)) {
+  if (resume != null && (files[0].name !== resume.fileName || files[0].size !== resume.fileSize)) {
     error.value = '续传需选择同一文件（文件名与大小一致）'
     input.value = ''
     return
@@ -173,12 +173,21 @@ async function onUploadPicked(event: Event) {
   uploadMessage.value = ''
   uploadPercent.value = resume?.percent ?? 0
   try {
-    if (resume != null || file.size > CHUNK_THRESHOLD) {
-      await runChunkedUpload(file, resume)
-    } else {
-      await uploadDocument({ file, courseId: courseId.value, chapterId: chapterId.value ?? undefined })
-      uploadMessage.value = '上传成功，已进入解析'
+    const queue = resume != null ? [files[0]] : files
+    for (let index = 0; index < queue.length; index++) {
+      const file = queue[index]
+      if (queue.length > 1) {
+        uploadMessage.value = `正在上传 ${index + 1} / ${queue.length}：${file.name}`
+      }
+      if (resume != null || file.size > CHUNK_THRESHOLD) {
+        await runChunkedUpload(file, resume)
+      } else {
+        await uploadDocument({ file, courseId: courseId.value, chapterId: chapterId.value ?? undefined })
+      }
     }
+    uploadMessage.value = queue.length > 1
+      ? `已上传 ${queue.length} 个文件，均进入解析`
+      : '上传成功，已进入解析'
     page.value = 1
     await load()
     await loadUploadSessions()
@@ -406,7 +415,7 @@ onMounted(() => {
       <button class="btn btn-primary" type="button" :disabled="uploading || courseId == null" @click="pickUploadFile">
         {{ uploading ? '上传中…' : '选择并上传' }}
       </button>
-      <input ref="fileInput" type="file" accept=".pdf,.docx,.txt" class="hidden-input" @change="onUploadPicked" />
+      <input ref="fileInput" type="file" accept=".pdf,.docx,.txt" multiple class="hidden-input" @change="onUploadPicked" />
       <input ref="replaceInput" type="file" accept=".pdf,.docx,.txt" class="hidden-input" @change="onReplacePicked" />
     </div>
     <div v-if="uploading" class="upload-progress">

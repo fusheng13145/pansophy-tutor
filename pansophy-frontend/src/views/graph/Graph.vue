@@ -9,6 +9,7 @@ import {
   NODE_CATEGORIES,
   NODE_TYPE_TEXT,
   RELATION_TEXT,
+  RELATION_TYPES,
 } from '@/kg/labels'
 import { groupPeers } from '@/kg/peers'
 import { buildHierarchy, chapterGroupOf, collapseDenseGraph } from '@/kg/layout'
@@ -108,8 +109,24 @@ const visibleNodes = computed(() => {
 
 const visibleNodeNames = computed(() => new Set(visibleNodes.value.map((n) => n.name)))
 
+const relationTypeFilter = ref<string[]>([])
+const relationTypeCounts = computed(() => {
+  const counts = new Map<string, number>()
+  for (const rel of relations.value) {
+    counts.set(rel.type, (counts.get(rel.type) ?? 0) + 1)
+  }
+  return RELATION_TYPES
+    .map((type) => ({ type, count: counts.get(type) ?? 0 }))
+    .filter((item) => item.count > 0)
+})
+
+const filteredByType = computed(() => {
+  if (relationTypeFilter.value.length === 0) return relations.value
+  return relations.value.filter((rel) => relationTypeFilter.value.includes(rel.type))
+})
+
 const visibleRelations = computed(() =>
-  structuredGraph.value.relations.filter(
+  filteredByType.value.filter(
     (rel) =>
       visibleNodeNames.value.has(rel.source) && visibleNodeNames.value.has(rel.target),
   ),
@@ -117,7 +134,7 @@ const visibleRelations = computed(() =>
 
 /** 大图折叠：保留课程 / 章节骨架，选中节点时展开直接邻域（T6.14）。 */
 const structuredGraph = computed(() =>
-  collapseDenseGraph(nodes.value, relations.value, {
+  collapseDenseGraph(nodes.value, filteredByType.value, {
     enabled: viewMode.value === 'force' && collapseEnabled.value,
     focus: selectedName.value,
   }),
@@ -155,6 +172,7 @@ const sourceDocTitle = computed(() => {
 
 const totalNodes = computed(() => nodes.value.length)
 const totalRelations = computed(() => relations.value.length)
+const filteredRelationsCount = computed(() => filteredByType.value.length)
 const hiddenCount = computed(() => structuredGraph.value.hiddenCount)
 
 /* -------------------------------- 数据加载 -------------------------------- */
@@ -439,6 +457,19 @@ function clearSelection() {
   selectedName.value = null
 }
 
+function toggleRelationType(type: string) {
+  const index = relationTypeFilter.value.indexOf(type)
+  if (index >= 0) {
+    relationTypeFilter.value.splice(index, 1)
+  } else {
+    relationTypeFilter.value.push(type)
+  }
+}
+
+function clearRelationFilter() {
+  relationTypeFilter.value = []
+}
+
 onMounted(() => {
   void loadCourses().then(() => loadGraph())
   window.addEventListener('resize', resizeChart)
@@ -487,9 +518,29 @@ onBeforeUnmount(() => {
       </label>
       <div class="kg-stats">
         <span class="stat-chip">
-          {{ totalNodes }} 节点 · {{ totalRelations }} 关系
+          {{ totalNodes }} 节点 · {{ filteredRelationsCount }} / {{ totalRelations }} 关系
           <template v-if="hiddenCount"> · 已折叠 {{ hiddenCount }} 节点</template>
         </span>
+      </div>
+      <div v-if="relationTypeCounts.length" class="kg-relation-filters">
+        <button
+          v-if="relationTypeFilter.length"
+          class="relation-chip active"
+          type="button"
+          @click="clearRelationFilter"
+        >
+          全部
+        </button>
+        <button
+          v-for="item in relationTypeCounts"
+          :key="item.type"
+          class="relation-chip"
+          :class="{ active: relationTypeFilter.includes(item.type) }"
+          type="button"
+          @click="toggleRelationType(item.type)"
+        >
+          {{ RELATION_TEXT[item.type] ?? item.type }} {{ item.count }}
+        </button>
       </div>
       <button class="btn btn-ghost" type="button" :disabled="loading" @click="loadGraph">
         {{ loading ? '加载中…' : '重载图谱' }}
@@ -523,7 +574,7 @@ onBeforeUnmount(() => {
           <div class="legend legend-rel">
             <div class="legend-row">
               <span class="legend-line solid"></span>
-              <span>包含 / 前驱（有向）</span>
+              <span>包含 / 包括 / 属于 / 是 / 用于 / 前驱（有向）</span>
             </div>
             <div class="legend-row">
               <span class="legend-line dashed"></span>
@@ -686,6 +737,28 @@ onBeforeUnmount(() => {
 .stat-chip {
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.kg-relation-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.relation-chip {
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.relation-chip.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .kg-grid {
