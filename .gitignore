@@ -43,3 +43,8 @@ logs/
 *~
 *.patch
 *.diff
+
+# ===== 教材原文衍生语料 =====
+# 教材正本授权待补，分章 TXT 仅在本机运行目录使用，不随仓库分发；
+# 可由 pansophy-engine/scripts/split_textbook_corpus.py 从完整 docx 复现。
+pansophy-engine/corpus/chapters/*.txt
