@@ -138,6 +138,19 @@ def test_index_only_rebuilds_text_index_without_touching_graph():
     assert graph.calls == []
 
 
+def test_graph_only_extracts_without_touching_index():
+    graph = _FakeGraphService()
+    service = _service(graph)
+
+    result = service.ingest("intro.txt", "txt", _txt(), course_ref="CS101", graph_only=True)
+
+    assert result.chunk_count >= 1
+    assert result.indexed == 0
+    assert result.nodes_upserted == 2
+    assert result.relations_upserted == 1
+    assert len(graph.calls) == 1
+
+
 # ── 路由信封 ───────────────────────────────────────────────────────────────
 
 

@@ -23,6 +23,17 @@ def _suffix(file_name: str) -> str:
     return file_name[dot + 1:].lower() if dot >= 0 else ""
 
 
+@router.delete("/documents")
+async def delete_document(
+    doc_name: str,
+    course_ref: str | None = None,
+    service: IngestionService = Depends(get_ingestion_service),
+) -> EngineResponse:
+    """删除文档的文本索引记录与图谱候选节点，供后端文档删除级联调用。"""
+    result = service.delete_document(doc_name, course_ref=course_ref)
+    return EngineResponse(code=0, message="ok", data=result)
+
+
 @router.post("")
 async def ingest(
     file: UploadFile = File(...),
@@ -32,12 +43,15 @@ async def ingest(
     chapter_ref: str | None = Form(None),
     file_type: str | None = Form(None),
     index_only: bool = Form(False),
+    graph_only: bool = Form(False),
     doc_name: str | None = Form(None),
     service: IngestionService = Depends(get_ingestion_service),
 ) -> EngineResponse:
     raw = await file.read()
     if not raw:
         return EngineResponse(code=400, message="上传文件为空", mode="DEGRADED")
+    if index_only and graph_only:
+        return EngineResponse(code=400, message="index_only 与 graph_only 不能同时为真", mode="DEGRADED")
 
     effective_name = (doc_name or "").strip() or file.filename or "未命名"
     # 后缀优先取后端白名单校验后透传的 file_type；filename 在非 ASCII 场景可能被
@@ -53,6 +67,7 @@ async def ingest(
             chapter_id=chapter_id,
             chapter_ref=chapter_ref,
             graph_enabled=not index_only,
+            graph_only=graph_only,
         )
     except UnsupportedDocumentError as exc:
         return EngineResponse(code=400, message=str(exc), mode="DEGRADED")

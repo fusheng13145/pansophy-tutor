@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -122,6 +123,33 @@ class DocumentIngestServiceTest {
         assertEquals("pdf", form.get("file_type"));
         assertEquals(2L, form.get("chapter_id"));
         assertEquals("chapter:2", form.get("chapter_ref"));
+    }
+
+    @Test
+    void ingestIndexOnlyForwardsGraphFlag() {
+        when(engineClient.postMultipart(anyString(), any(), anyString(), any()))
+                .thenReturn(envelope(mapper.createObjectNode().put("chunk_count", 1)));
+
+        service.ingest(document(), course(), "正文".getBytes(StandardCharsets.UTF_8), false);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> formCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(engineClient).postMultipart(anyString(), any(), anyString(), formCaptor.capture());
+        assertEquals(Boolean.TRUE, formCaptor.getValue().get("index_only"));
+    }
+
+    @Test
+    void deleteCascadePassesRawDocNameToHttpClient() {
+        Document document = document();
+        document.setFileName("计算机网络_第1章.txt");
+
+        service.deleteCascade(document, course());
+
+        ArgumentCaptor<String> pathCaptor = ArgumentCaptor.forClass(String.class);
+        verify(engineClient).delete(pathCaptor.capture());
+        assertTrue(pathCaptor.getValue().contains("doc_name=计算机网络_第1章.txt"));
+        assertFalse(pathCaptor.getValue().contains("%"),
+                "预编码会被 RestClient 二次编码，导致引擎收到字面 %E8 而无法匹配");
     }
 
     @Test

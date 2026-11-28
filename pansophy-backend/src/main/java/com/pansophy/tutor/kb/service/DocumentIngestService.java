@@ -58,10 +58,19 @@ public class DocumentIngestService {
      * @param content  文档字节
      */
     public void ingest(Document document, Course course, byte[] content) {
+        ingest(document, course, content, true);
+    }
+
+    /**
+     * 触发引擎入库并回写状态；``graphEnabled=false`` 时只重建文本索引（``index_only``），
+     * 供整本教材分批导入，避免一次性同步抽图超时。
+     */
+    public void ingest(Document document, Course course, byte[] content, boolean graphEnabled) {
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("course_ref", course.getCode());
         form.put("course_id", document.getCourseId());
         form.put("file_type", document.getFileType() == null ? "" : document.getFileType().toLowerCase());
+        form.put("index_only", !graphEnabled);
         if (document.getChapterId() != null) {
             form.put("chapter_id", document.getChapterId());
             form.put("chapter_ref", "chapter:" + document.getChapterId());
@@ -107,6 +116,13 @@ public class DocumentIngestService {
                     + (section.isBlank() ? "" : "#" + section));
             chunkMapper.insert(chunk);
         }
+    }
+
+    /** 删除前清理引擎侧索引与图谱；失败时上抛，避免数据库删了而检索仍召回残留内容。 */
+    public void deleteCascade(Document document, Course course) {
+        // 交给 RestClient 统一编码；预先 URLEncoder 会被二次编码，引擎收到字面 "%E8..." 而无从匹配。
+        engineClient.delete(INGEST_PATH + "/documents?doc_name=" + document.getFileName()
+                + "&course_ref=" + course.getCode());
     }
 
     /** 回写失败态并留审计；失败原因不回显给前端，仅落库与日志。 */

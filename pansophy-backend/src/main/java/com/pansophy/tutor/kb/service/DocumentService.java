@@ -74,12 +74,21 @@ public class DocumentService {
 
     @Transactional(rollbackFor = Exception.class)
     public DocumentView upload(MultipartFile file, Long courseId, Long chapterId, Long uploaderId) {
+        return upload(file, courseId, chapterId, uploaderId, false);
+    }
+
+    /**
+     * 上传入口；``indexOnly`` 为真时只重建文本索引，不触发图谱抽取，供整本教材分批导入。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public DocumentView upload(MultipartFile file, Long courseId, Long chapterId, Long uploaderId,
+                               boolean indexOnly) {
         Course course = courseService.requireWritableCourse(courseId);
         Long resolvedChapterId = courseService.requireChapterInCourse(courseId, chapterId);
         byte[] content = validateAndRead(file);
         String safeName = prepareFileName(originalFileName(file));
         UploadIntegrity.verifyContainer(safeName, content);
-        return persistUpload(course, resolvedChapterId, content, safeName, uploaderId);
+        return persistUpload(course, resolvedChapterId, content, safeName, uploaderId, !indexOnly);
     }
 
     /**
@@ -93,11 +102,11 @@ public class DocumentService {
         validateContent(content, MAX_CHUNKED_FILE_SIZE);
         String safeName = prepareFileName(originalName);
         UploadIntegrity.verifyContainer(safeName, content);
-        return persistUpload(course, resolvedChapterId, content, safeName, uploaderId);
+        return persistUpload(course, resolvedChapterId, content, safeName, uploaderId, true);
     }
 
     private DocumentView persistUpload(Course course, Long chapterId, byte[] content,
-                                       String originalName, Long uploaderId) {
+                                       String originalName, Long uploaderId, boolean graphEnabled) {
         String suffix = UploadIntegrity.suffixOf(originalName);
         String objectKey = storageService.store(originalName, content);
 
@@ -118,7 +127,7 @@ public class DocumentService {
         insertVersion(document, originalName, objectKey, suffix, (long) content.length, uploaderId, true);
 
         // 落库后同步触发引擎解析 → 向量化 → 图谱入库；状态回写与失败留痕由编排服务负责。
-        ingestService.ingest(document, course, content);
+        ingestService.ingest(document, course, content, graphEnabled);
 
         auditWriter.recordSuccess("KB", "CREATE", "DOCUMENT", String.valueOf(document.getId()),
                 "POST /api/v1/documents", "上传文档：" + originalName);
@@ -158,6 +167,9 @@ public class DocumentService {
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         Document document = requireWritableDocument(id);
+        Course course = courseService.requireCourseEntity(document.getCourseId());
+        // 先清理引擎索引与图谱，引擎不可达时整体失败，避免数据库删了而检索仍召回。
+        ingestService.deleteCascade(document, course);
         // 移除文档时同步清理分片元数据；向量索引与图谱引用的重建钩子在检索 / 图谱阶段接入。
         chunkMapper.delete(new LambdaQueryWrapper<DocumentChunk>()
                 .eq(DocumentChunk::getDocumentId, id));

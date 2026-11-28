@@ -131,6 +131,9 @@ class GraphRepository(Protocol):
     def list_relations(self, course_ref: str) -> list[KnowledgeRelation]:
         """按课程列出关系。"""
 
+    def delete_by_document(self, course_ref: str, doc_name: str) -> int:
+        """删除某文档作为溯源的节点与关系，返回删除节点数。"""
+
     def close(self) -> None:
         """释放驱动连接。"""
 
@@ -292,6 +295,26 @@ class Neo4jGraphRepository:
             raise
         except Exception as exc:
             raise GraphStoreUnavailableError(f"关系查询失败：{exc}") from exc
+
+    def delete_by_document(self, course_ref: str, doc_name: str) -> int:
+        """删除该文档作为溯源的节点；关系随节点 DETACH DELETE 一并清理。"""
+        try:
+            with self._driver.session() as session:
+                record = session.run(
+                    """
+                    MATCH (n:KnowledgeNode {course_ref: $c})
+                    WHERE n.prov_doc = $d
+                    DETACH DELETE n
+                    RETURN count(n) AS removed
+                    """,
+                    c=course_ref,
+                    d=doc_name,
+                ).single()
+                return int(record["removed"]) if record else 0
+        except GraphStoreUnavailableError:
+            raise
+        except Exception as exc:
+            raise GraphStoreUnavailableError(f"文档图谱清理失败：{exc}") from exc
 
     # ── 校验变更（T2.4）───────────────────────────────────────────────────
 

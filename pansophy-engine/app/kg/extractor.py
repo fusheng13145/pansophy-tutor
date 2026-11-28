@@ -3,7 +3,7 @@
 产物一律为候选（``NodeStatus.CANDIDATE``），经 T2.4 教师确认后才进入正式图谱
 （KG-6）；本模块不写 Neo4j，持久化留 T2.3。
 
-抽取编排：按章节聚合送模型，章节文本超字符上限时回退按块调用；单段解析失败
+抽取编排：按章节聚合送模型，章节文本超字符上限时按字符上限分批；单段解析失败
 跳过该段、不阻断整体；对话模型不可达属系统性故障，向上抛
 :class:`LlmUnavailableError`，由上层按降级语义处理。
 """
@@ -132,10 +132,25 @@ class KnowledgeExtractor:
             merged = "\n".join(chunk.content for chunk in chunks)
             if len(merged) <= self._max_chars:
                 self._extract_group(section, chunks, doc.doc_name, course_ref, chapter_ref, graph)
-            else:
-                # 章节过长回退按块调用，避免超出模型上下文。
-                for chunk in chunks:
-                    self._extract_group(section, [chunk], doc.doc_name, course_ref, chapter_ref, graph)
+                continue
+            # 章节过长按字符上限分批送模型，避免整章塞不进上下文，也避免逐块调用造成
+            # 大量重复请求（整本教材逐块抽取会把一次建图拉长到数小时）。
+            batch: list[TextChunk] = []
+            batch_chars = 0
+            for chunk in chunks:
+                chunk_len = len(chunk.content) + 1
+                if batch and batch_chars + chunk_len > self._max_chars:
+                    self._extract_group(
+                        section, batch, doc.doc_name, course_ref, chapter_ref, graph
+                    )
+                    batch = []
+                    batch_chars = 0
+                batch.append(chunk)
+                batch_chars += chunk_len
+            if batch:
+                self._extract_group(
+                    section, batch, doc.doc_name, course_ref, chapter_ref, graph
+                )
 
         self._dedupe(graph)
         return graph

@@ -45,8 +45,10 @@ public class DocumentController {
     @PreAuthorize("hasAnyRole('ADMIN', 'TEACHER')")
     public ApiResponse<DocumentView> upload(@RequestParam("file") MultipartFile file,
                                             @RequestParam("courseId") Long courseId,
-                                            @RequestParam(value = "chapterId", required = false) Long chapterId) {
-        return ApiResponse.ok(documentService.upload(file, courseId, chapterId, SecurityUtils.currentUserId()));
+                                            @RequestParam(value = "chapterId", required = false) Long chapterId,
+                                            @RequestParam(value = "indexOnly", defaultValue = "false") boolean indexOnly) {
+        return ApiResponse.ok(documentService.upload(file, courseId, chapterId,
+                SecurityUtils.currentUserId(), indexOnly));
     }
 
     @PostMapping("/uploads")

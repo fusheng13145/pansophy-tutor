@@ -1,0 +1,83 @@
+{
+  "source": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-backend\\data\\uploads\\计算机网络第八版谢希仁.docx",
+  "files": [
+    {
+      "chapter": "前言",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_前言.txt",
+      "sections": 1,
+      "chars": 1603
+    },
+    {
+      "chapter": "第1章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第1章.txt",
+      "sections": 20,
+      "chars": 50414
+    },
+    {
+      "chapter": "第2章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第2章.txt",
+      "sections": 16,
+      "chars": 36419
+    },
+    {
+      "chapter": "第3章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第3章.txt",
+      "sections": 23,
+      "chars": 55825
+    },
+    {
+      "chapter": "第4章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第4章.txt",
+      "sections": 35,
+      "chars": 120770
+    },
+    {
+      "chapter": "第5章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第5章.txt",
+      "sections": 26,
+      "chars": 61895
+    },
+    {
+      "chapter": "第6章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第6章.txt",
+      "sections": 34,
+      "chars": 96432
+    },
+    {
+      "chapter": "第7章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第7章.txt",
+      "sections": 20,
+      "chars": 46837
+    },
+    {
+      "chapter": "第8章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第8章.txt",
+      "sections": 17,
+      "chars": 42438
+    },
+    {
+      "chapter": "第9章",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_第9章.txt",
+      "sections": 9,
+      "chars": 55868
+    },
+    {
+      "chapter": "附录C",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_附录C.txt",
+      "sections": 1,
+      "chars": 9060
+    },
+    {
+      "chapter": "附录A",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_附录A.txt",
+      "sections": 1,
+      "chars": 16576
+    },
+    {
+      "chapter": "附录B",
+      "file": "C:\\Users\\ASUS\\Desktop\\泛知助教\\pansophy-tutor\\pansophy-engine\\corpus\\chapters\\计算机网络_附录B.txt",
+      "sections": 1,
+      "chars": 17642
+    }
+  ]
+}

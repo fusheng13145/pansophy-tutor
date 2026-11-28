@@ -127,6 +127,19 @@ def test_oversized_section_falls_back_to_chunk_calls():
     assert len(llm.calls) == 2
 
 
+def test_oversized_section_batches_chunks_instead_of_one_call_per_chunk():
+    llm = _FakeLlm('{"concepts": [], "triples": []}')
+    chunks = [
+        _chunk(1, "3.2", "甲" * 30),
+        _chunk(2, "3.2", "乙" * 30),
+        _chunk(3, "3.2", "丙" * 30),
+    ]
+
+    KnowledgeExtractor(llm, max_chars=80).extract_document(_doc(chunks))
+
+    assert len(llm.calls) == 2
+
+
 def test_unparseable_payload_returns_empty_graph():
     llm = _FakeLlm("模型没有按契约输出 JSON，只是一段自然语言。")
 

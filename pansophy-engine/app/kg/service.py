@@ -32,6 +32,10 @@ class GraphIngestionService:
         )
         return self._repository.upsert_graph(graph)
 
+    def delete_document(self, course_ref: str, doc_name: str) -> int:
+        """清理该文档在 Neo4j 的候选节点与关系；供文档删除级联调用。"""
+        return self._repository.delete_by_document(course_ref, doc_name)
+
 
 def build_ingestion_service() -> GraphIngestionService:
     """按默认装配抽取器与图谱仓储。"""

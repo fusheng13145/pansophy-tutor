@@ -16,6 +16,7 @@ from app.kg.repository import GraphStoreUnavailableError
 from app.kg.service import GraphIngestionService, build_ingestion_service as build_graph_service
 from app.rag.embedding import Embedder
 from app.rag.index_store import (
+    delete_document as delete_index_records,
     get_embedder,
     get_keyword_index,
     get_vector_index,
@@ -65,6 +66,14 @@ class IngestionService:
         if self._snapshot_writer is not None:
             self._snapshot_writer()
 
+    def delete_document(self, doc_name: str, *, course_ref: str | None = None) -> dict:
+        """删除文档的索引与图谱溯源，避免删除后仍被召回或残留节点。"""
+        removed_records = delete_index_records(doc_name)
+        removed_nodes = 0
+        if self._graph_service is not None and course_ref:
+            removed_nodes = self._graph_service.delete_document(course_ref, doc_name)
+        return {"index_records": removed_records, "graph_nodes": removed_nodes}
+
     def ingest(
         self,
         doc_name: str,
@@ -76,13 +85,33 @@ class IngestionService:
         chapter_id: int | None = None,
         chapter_ref: str | None = None,
         graph_enabled: bool = True,
+        graph_only: bool = False,
     ) -> IngestResult:
         """解析分块、灌入文本索引，并尽力抽取候选图谱；图谱段失败不阻断文本入库。
 
-        ``graph_enabled=False`` 仅重建文本索引，供图谱已独立构建后的索引复建 / 压测；
-        该次请求不触碰图谱，返回摘要标记 ``graph_degraded=True`` 表示图谱段未执行。
+        ``graph_enabled=False`` 仅重建文本索引；``graph_only=True`` 仅抽取图谱、不写文本索引，
+        供整本教材分章重抽，避免重复灌入。
         """
         doc = parse_and_chunk(doc_name, file_type, raw)
+        if graph_only:
+            result = IngestResult(chunk_count=len(doc.chunks), indexed=0)
+            result.chunks = [
+                {"index": chunk.index, "section": chunk.section, "content": chunk.content}
+                for chunk in doc.chunks
+            ]
+            if self._graph_service is None:
+                result.graph_degraded = True
+                return result
+            try:
+                summary = self._graph_service.ingest_document(
+                    doc, course_ref=course_ref, chapter_ref=chapter_ref
+                )
+                result.nodes_upserted = summary.nodes_upserted
+                result.relations_upserted = summary.relations_upserted
+            except (LlmUnavailableError, GraphStoreUnavailableError):
+                result.graph_degraded = True
+            return result
+
         records = index_chunks(
             doc,
             self._embedder,

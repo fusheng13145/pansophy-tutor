@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -91,7 +92,7 @@ class DocumentServiceTest {
         assertEquals("PENDING", view.status());
         verify(documentMapper).insert(any(Document.class));
         verify(versionMapper).insert(any(DocumentVersion.class));
-        verify(ingestService).ingest(any(Document.class), any(Course.class), any());
+        verify(ingestService).ingest(any(Document.class), any(Course.class), any(), anyBoolean());
         verify(auditWriter).recordSuccess(any(), any(), any(), any(), any(), any());
     }
 
