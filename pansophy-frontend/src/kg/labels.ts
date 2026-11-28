@@ -2,7 +2,16 @@
 
 export const NODE_CATEGORIES: string[] = ['COURSE', 'CHAPTER', 'CONCEPT', 'SUB_CONCEPT']
 
-export const RELATION_TYPES: string[] = ['CONTAINS', 'PRECEDES', 'SIBLING', 'RELATED']
+export const RELATION_TYPES: string[] = [
+  'CONTAINS',
+  'INCLUDES',
+  'IS_A',
+  'BELONGS_TO',
+  'USED_FOR',
+  'PRECEDES',
+  'SIBLING',
+  'RELATED',
+]
 
 export const NODE_TYPE_TEXT: Record<string, string> = {
   COURSE: '课程',
@@ -13,6 +22,10 @@ export const NODE_TYPE_TEXT: Record<string, string> = {
 
 export const RELATION_TEXT: Record<string, string> = {
   CONTAINS: '包含',
+  INCLUDES: '包括',
+  IS_A: '是',
+  BELONGS_TO: '属于',
+  USED_FOR: '用于',
   PRECEDES: '前驱',
   SIBLING: '并列',
   RELATED: '关联',

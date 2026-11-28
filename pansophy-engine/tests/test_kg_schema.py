@@ -28,6 +28,10 @@ def test_entity_types_match_hierarchy():
 def test_relation_types_match_controlled_vocabulary():
     assert [t.value for t in RelationType] == [
         "CONTAINS",
+        "INCLUDES",
+        "IS_A",
+        "BELONGS_TO",
+        "USED_FOR",
         "PRECEDES",
         "SIBLING",
         "RELATED",
@@ -45,8 +49,14 @@ def test_node_statuses():
     "raw, expected",
     [
         ("包含", RelationType.CONTAINS),
-        ("包括", RelationType.CONTAINS),
+        ("包括", RelationType.INCLUDES),
         ("由…组成", RelationType.CONTAINS),
+        ("是", RelationType.IS_A),
+        ("是一种", RelationType.IS_A),
+        ("属于", RelationType.BELONGS_TO),
+        ("归属于", RelationType.BELONGS_TO),
+        ("用于", RelationType.USED_FOR),
+        ("用来", RelationType.USED_FOR),
         ("依赖", RelationType.PRECEDES),
         ("前置依赖", RelationType.PRECEDES),
         ("基于", RelationType.PRECEDES),
@@ -55,7 +65,7 @@ def test_node_statuses():
         ("相关", RelationType.RELATED),
         ("涉及", RelationType.RELATED),
         ("depends on", RelationType.PRECEDES),
-        ("includes", RelationType.CONTAINS),
+        ("includes", RelationType.INCLUDES),
     ],
 )
 def test_normalize_relation_maps_aliases(raw, expected):
@@ -92,11 +102,11 @@ def test_relation_records_raw_label_and_confidence():
     rel = KnowledgeRelation(
         source="物理层",
         target="数据链路层",
-        type=normalize_relation("包含"),
+        type=normalize_relation("包括"),
         raw_label="包括",
         confidence=0.82,
     )
-    assert rel.type == RelationType.CONTAINS
+    assert rel.type == RelationType.INCLUDES
     assert rel.raw_label == "包括"
 
 

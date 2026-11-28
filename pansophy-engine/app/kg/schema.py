@@ -23,12 +23,20 @@ class EntityType(str, Enum):
 
 
 class RelationType(str, Enum):
-    """受控关系词表（KG-4：包含 / 组成、前驱依赖、同属并列、相关关联）。"""
+    """受控关系词表（T1.4）。
 
-    CONTAINS = "CONTAINS"    # 包含 / 组成：整体 -> 部分（含层级归属）
-    PRECEDES = "PRECEDES"    # 前驱依赖：前置知识 -> 后继知识（有向）
-    SIBLING = "SIBLING"      # 同属并列：同级、同位概念（对称边）
-    RELATED = "RELATED"      # 相关关联：兜底弱关系
+    结构关系区分“整体—部分”“集合—成员”“成员—类别”，语义关系统一保留
+    “是 / 用于 / 前驱 / 并列 / 相关”，避免把教材中的不同句式压缩成同一类。
+    """
+
+    CONTAINS = "CONTAINS"        # 包含：整体 -> 部分
+    INCLUDES = "INCLUDES"        # 包括：集合 -> 成员 / 枚举项
+    IS_A = "IS_A"                # 是：个体 / 别名 -> 类别 / 定义
+    BELONGS_TO = "BELONGS_TO"    # 属于：成员 -> 类别 / 整体
+    USED_FOR = "USED_FOR"        # 用于：方法 / 工具 -> 目的 / 场景
+    PRECEDES = "PRECEDES"        # 前驱依赖：前置知识 -> 后继知识
+    SIBLING = "SIBLING"          # 同属并列：同级、同位概念
+    RELATED = "RELATED"          # 相关关联：兜底弱关系
 
 
 class NodeStatus(str, Enum):
@@ -40,12 +48,41 @@ class NodeStatus(str, Enum):
 
 
 # ── 关系归一化词表：原始抽取短语 -> 受控类型 ──────────────────────────────
-# 收录蓝本与常见教材表述中的同义 / 近义说法；命中优先级从上到下，未命中兜底 RELATED。
+# 短标签先做精确匹配，避免“是”“用于”这类单字/双字词被其他短语误命中；
+# 长短语再做包含匹配，未命中兜底 RELATED。
+_EXACT_RELATION_LABELS: dict[str, RelationType] = {
+    "包含": RelationType.CONTAINS,
+    "包括": RelationType.INCLUDES,
+    "是": RelationType.IS_A,
+    "属于": RelationType.BELONGS_TO,
+    "用于": RelationType.USED_FOR,
+    "前驱": RelationType.PRECEDES,
+    "前置": RelationType.PRECEDES,
+    "并列": RelationType.SIBLING,
+    "相关": RelationType.RELATED,
+}
+
 _RELATION_ALIASES: dict[RelationType, list[str]] = {
     RelationType.CONTAINS: [
-        "包含", "包括", "组成", "构成", "细分", "分为", "子类", "组成部分",
+        "包含", "组成", "构成", "细分", "分为", "子类", "组成部分",
         "由…组成", "由...组成", "由…构成", "haspart", "partof",
-        "include", "contain", "consistof", "subclass",
+        "contain", "consistof", "subclass",
+    ],
+    RelationType.INCLUDES: [
+        "包括", "涵盖", "含有", "收录", "列入",
+        "include", "includes", "cover",
+    ],
+    RelationType.IS_A: [
+        "是一种", "是一个", "是一类", "称为", "称作", "又称", "简称", "即为",
+        "is a", "isa", "is-an", "called",
+    ],
+    RelationType.BELONGS_TO: [
+        "属于", "归属于", "隶属", "归入", "划归", "隶属于",
+        "belongsto", "belongs to", "member of", "part of",
+    ],
+    RelationType.USED_FOR: [
+        "用于", "用来", "应用于", "适用于", "服务于", "以便", "目的是",
+        "usedfor", "used for", "used to", "applied to",
     ],
     RelationType.PRECEDES: [
         "依赖", "依赖于", "基于", "前提", "前置", "先修", "先决条件", "前置依赖",
@@ -64,6 +101,10 @@ _RELATION_ALIASES: dict[RelationType, list[str]] = {
 # 强特征关键词优先于弱特征，避免“相关”抢先命中更具体的类型。
 _RELATION_PRIORITY: list[RelationType] = [
     RelationType.PRECEDES,
+    RelationType.IS_A,
+    RelationType.BELONGS_TO,
+    RelationType.USED_FOR,
+    RelationType.INCLUDES,
     RelationType.SIBLING,
     RelationType.CONTAINS,
     RelationType.RELATED,
@@ -77,6 +118,8 @@ def normalize_relation(raw: str | None) -> RelationType:
     label = raw.strip().lower().replace(" ", "")
     if not label:
         return RelationType.RELATED
+    if label in _EXACT_RELATION_LABELS:
+        return _EXACT_RELATION_LABELS[label]
 
     for rel_type in _RELATION_PRIORITY:
         for alias in _RELATION_ALIASES[rel_type]:

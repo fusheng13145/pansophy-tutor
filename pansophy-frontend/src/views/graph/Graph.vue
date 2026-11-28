@@ -63,6 +63,7 @@ type ChartInstance = {
 let chartInstance: ChartInstance | null = null
 let echartsModule: Record<string, unknown> | null = null
 let dragStart: { id: string; x: number; y: number } | null = null
+const isFullscreen = ref(false)
 
 function nodeLayout(id: string): number[] | null {
   const data = (chartInstance as ChartInstance | null)
@@ -223,8 +224,8 @@ function categoryIndex(type: string): number {
 }
 
 function lineStyle(type: string): 'solid' | 'dashed' | 'dotted' {
-  if (type === 'SIBLING') return 'dashed'
-  if (type === 'RELATED') return 'dotted'
+  if (type === 'INCLUDES' || type === 'IS_A' || type === 'SIBLING') return 'dashed'
+  if (type === 'BELONGS_TO' || type === 'USED_FOR' || type === 'RELATED') return 'dotted'
   return 'solid'
 }
 
@@ -411,6 +412,25 @@ function resizeChart() {
   chartInstance?.resize()
 }
 
+function resetView() {
+  void renderChart()
+}
+
+async function toggleFullscreen() {
+  const target = chartRef.value?.parentElement
+  if (!target) return
+  if (document.fullscreenElement) {
+    await document.exitFullscreen()
+  } else {
+    await target.requestFullscreen()
+  }
+}
+
+function onFullscreenChange() {
+  isFullscreen.value = Boolean(document.fullscreenElement)
+  chartInstance?.resize()
+}
+
 function selectNode(name: string) {
   selectedName.value = name
 }
@@ -422,10 +442,12 @@ function clearSelection() {
 onMounted(() => {
   void loadCourses().then(() => loadGraph())
   window.addEventListener('resize', resizeChart)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeChart)
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
   chartInstance?.dispose()
   chartInstance = null
 })
@@ -471,6 +493,10 @@ onBeforeUnmount(() => {
       </div>
       <button class="btn btn-ghost" type="button" :disabled="loading" @click="loadGraph">
         {{ loading ? '加载中…' : '重载图谱' }}
+      </button>
+      <button class="btn btn-ghost" type="button" @click="resetView">重置视图</button>
+      <button class="btn btn-ghost" type="button" @click="toggleFullscreen">
+        {{ isFullscreen ? '退出全屏' : '全屏' }}
       </button>
     </header>
 

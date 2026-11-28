@@ -42,7 +42,8 @@ public class KgService {
 
     /** 关系受控类型（与引擎 RelationType 词表对齐）。 */
     private static final Set<String> RELATION_TYPES =
-            Set.of("CONTAINS", "PRECEDES", "SIBLING", "RELATED");
+            Set.of("CONTAINS", "INCLUDES", "IS_A", "BELONGS_TO", "USED_FOR",
+                    "PRECEDES", "SIBLING", "RELATED");
 
     private final CourseService courseService;
     private final EngineClient engineClient;

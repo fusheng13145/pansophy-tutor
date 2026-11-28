@@ -70,7 +70,7 @@ export function groupPeers(
     if (rel.type === 'PRECEDES') {
       if (isTarget) groups.predecessors.push(peer)
       else groups.successors.push(peer)
-    } else if (rel.type === 'CONTAINS') {
+    } else if (rel.type === 'CONTAINS' || rel.type === 'INCLUDES') {
       groups.contains.push(peer)
     } else if (rel.type === 'SIBLING') {
       groups.sibling.push(peer)
