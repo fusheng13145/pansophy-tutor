@@ -19,6 +19,12 @@ def test_clean_strips_invisible_and_control_chars():
     assert clean_text(raw) == "计算机网络 内容"
 
 
+def test_clean_collapses_cjk_inter_character_spaces():
+    """docx/PDF 逐字空格是版式噪声，不应进入 BM25 与重排词面。"""
+    assert clean_text("处 在 互 联 网 边 缘") == "处在互联网边缘"
+    assert clean_text("TCP 与 IP 地址") == "TCP 与 IP 地址"
+
+
 def test_clean_collapses_blank_lines():
     assert clean_text("段落一\n\n\n\n段落二") == "段落一\n\n段落二"
 

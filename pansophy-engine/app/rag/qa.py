@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 from app.common.contract import SourceCitation
 from app.config import settings
@@ -18,9 +19,16 @@ from app.kg.repository import build_repository
 from app.rag.context import assemble_messages, extract_citations
 from app.rag.graph_context import GraphContext, GraphContextBuilder
 from app.rag.hybrid import HybridRetriever
-from app.rag.index_store import get_embedder, get_keyword_index, get_vector_index
+from app.rag.index_store import (
+    IndexNotReadyError,
+    get_embedder,
+    get_keyword_index,
+    get_vector_index,
+    is_index_ready,
+)
 from app.rag.models import SearchHit
 from app.rag.query_expansion import HydeExpander
+from app.rag.rerank import LexicalReranker
 
 FALLBACK_ANSWER = "课程资料中未找到相关依据。"
 
@@ -51,12 +59,16 @@ class QaService:
         *,
         fallback_answer: str = FALLBACK_ANSWER,
         expander: HydeExpander | None = None,
+        index_ready: Callable[[], bool] | None = None,
+        reranker: LexicalReranker | None = None,
     ) -> None:
         self._retriever = retriever
         self._graph_builder = graph_builder
         self._llm = llm
         self._fallback_answer = fallback_answer
         self._expander = expander
+        self._index_ready = index_ready
+        self._reranker = reranker
 
     def answer(
         self,
@@ -67,6 +79,10 @@ class QaService:
         chapter_id: int | None = None,
         history: list[dict] | None = None,
     ) -> QaResult:
+        general_knowledge = course_ref is None and course_id is None
+        if not general_knowledge and self._index_ready is not None and not self._index_ready():
+            raise IndexNotReadyError("课程检索索引尚未加载，请先完成文档入库或恢复索引快照")
+
         search_query = question
         expansion = "off"
         if self._expander is not None:
@@ -80,12 +96,16 @@ class QaService:
             else:
                 expansion = "fallback"
 
+        candidate_k = settings.rerank_candidates if self._reranker is not None else None
         hits = self._retriever.retrieve(
-            search_query, course_id=course_id, chapter_id=chapter_id
+            search_query, k=candidate_k, course_id=course_id, chapter_id=chapter_id
         )
+        if self._reranker is not None:
+            hits = self._reranker.rerank(
+                search_query, hits, top_k=settings.answer_context_top_k
+            )
         graph = self._graph_builder.build(question, course_ref or "")
         citations = extract_citations(hits, graph)
-        general_knowledge = course_ref is None and course_id is None
 
         # 限定课程且依据不足：文本与图谱均无命中，不调用模型，直接保守回答。
         # 通识问答不套用该限制，否则"你是谁"这类常识问题也会被误拒答。
@@ -144,4 +164,12 @@ def build_qa_service() -> QaService:
             temperature=settings.hyde_temperature,
             max_tokens=settings.hyde_max_tokens,
         )
-    return QaService(retriever, graph_builder, llm, expander=expander)
+    return QaService(
+        retriever,
+        graph_builder,
+        llm,
+        expander=expander,
+        index_ready=is_index_ready,
+        reranker=LexicalReranker(top_k=settings.answer_context_top_k)
+        if settings.rerank_enabled else None,
+    )

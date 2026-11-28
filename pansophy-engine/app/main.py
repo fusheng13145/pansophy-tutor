@@ -12,6 +12,7 @@ from app.kg.review import KgValidationError
 from app.kg.routes import router as kg_router
 from app.kg.llm import LlmUnavailableError
 from app.rag.embedding import EmbeddingUnavailableError
+from app.rag.index_store import index_status, restore_indexes
 from app.rag.routes import router as qa_router
 
 logger = logging.getLogger('pansophy.engine')
@@ -21,6 +22,13 @@ logger = logging.getLogger('pansophy.engine')
 async def lifespan(app: FastAPI):
     """启动即校验模型通道：主 / 备至少一条可用即可；不可用只告警不阻断启动。"""
     status = settings.model_config_status()
+    restored = restore_indexes()
+    if restored:
+        logger.info('检索索引就绪：快照恢复 %s 条记录', restored)
+    elif index_status()['snapshot_error']:
+        logger.error('检索索引不可用：%s；课程问答将明确返回 503，不会伪装成“无依据”', index_status()['snapshot_error'])
+    else:
+        logger.warning('检索索引为空：尚未入库或复制索引快照；课程问答将明确返回 503')
     if not status['ok']:
         logger.error(
             '模型通道均不可用（云端缺失：%s；Ollama 缺失：%s）；问答与入库将按不可用降级',
@@ -85,6 +93,7 @@ async def health():
         'status': 'UP',
         'port': settings.engine_port,
         'model_config': status,
+        'index': index_status(),
     }
 
 

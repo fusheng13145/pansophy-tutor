@@ -68,6 +68,33 @@ def test_match_nodes_skips_too_short_terms():
     assert matched == []
 
 
+def test_match_nodes_prefers_full_name_and_suppresses_generic_terms():
+    nodes = [
+        _node("网络"),
+        _node("计算机网络"),
+        _node("协议"),
+        _node("ARP"),
+        _node("网络协议"),
+    ]
+
+    matched = match_nodes("ARP 协议的作用是什么？", nodes)
+    assert [node.name for node in matched][0] == "ARP"
+    assert "网络" not in [node.name for node in matched]
+    assert "协议" not in [node.name for node in matched]
+
+    matched = match_nodes("计算机网络有哪些性能指标？", nodes)
+    assert [node.name for node in matched][0] == "计算机网络"
+    assert "网络" not in [node.name for node in matched]
+
+
+def test_match_nodes_tolerates_node_name_token_variant():
+    nodes = [_node("OSI"), _node("OSI分层概念"), _node("TCP/IP体系")]
+
+    matched = match_nodes("OSI 参考模型分为哪七层？", nodes)
+
+    assert [node.name for node in matched][:2] == ["OSI", "OSI分层概念"]
+
+
 def test_builder_collects_one_hop_neighbors_and_relations():
     nodes = [
         _node("传输层", definition="端到端通信层次"),

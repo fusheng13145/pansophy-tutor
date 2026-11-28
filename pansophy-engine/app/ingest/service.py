@@ -8,13 +8,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 from app.ingest.pipeline import parse_and_chunk
 from app.kg.llm import LlmUnavailableError
 from app.kg.repository import GraphStoreUnavailableError
 from app.kg.service import GraphIngestionService, build_ingestion_service as build_graph_service
 from app.rag.embedding import Embedder
-from app.rag.index_store import get_embedder, get_keyword_index, get_vector_index
+from app.rag.index_store import (
+    get_embedder,
+    get_keyword_index,
+    get_vector_index,
+    persist_indexes,
+)
 from app.rag.indexer import index_chunks
 from app.rag.keyword_index import KeywordIndex
 from app.rag.vector_index import VectorIndex
@@ -45,11 +51,19 @@ class IngestionService:
         keyword_index: KeywordIndex,
         vector_index: VectorIndex,
         graph_service: GraphIngestionService | None = None,
+        *,
+        snapshot_writer: Callable[[], int] | None = None,
     ) -> None:
         self._embedder = embedder
         self._keyword_index = keyword_index
         self._vector_index = vector_index
         self._graph_service = graph_service
+        self._snapshot_writer = snapshot_writer
+
+    def _persist(self) -> None:
+        """入库成功后刷新快照；失败由快照层记录，不改变已完成的索引结果。"""
+        if self._snapshot_writer is not None:
+            self._snapshot_writer()
 
     def ingest(
         self,
@@ -83,6 +97,7 @@ class IngestionService:
             {"index": chunk.index, "section": chunk.section, "content": chunk.content}
             for chunk in doc.chunks
         ]
+        self._persist()
 
         if not graph_enabled:
             result.graph_degraded = True
@@ -111,4 +126,5 @@ def build_ingestion_service() -> IngestionService:
         get_keyword_index(),
         get_vector_index(),
         graph_service=build_graph_service(),
+        snapshot_writer=persist_indexes,
     )

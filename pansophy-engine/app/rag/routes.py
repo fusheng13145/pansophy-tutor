@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.common.contract import EngineResponse
 from app.kg.llm import LlmUnavailableError
+from app.rag.index_store import IndexNotReadyError
 from app.rag.qa import QaService, build_qa_service
 
 router = APIRouter()
@@ -61,6 +62,9 @@ def ask(body: QaAskRequest, service: QaService = Depends(get_qa_service)) -> Eng
             message=f"对话模型不可用：{reason}" if reason else "对话模型不可用，已降级",
             mode="UNAVAILABLE",
         )
+    except IndexNotReadyError as exc:
+        # 索引为空与“资料中没有依据”是两件事：前者是服务未就绪，必须显式 503。
+        return EngineResponse(code=503, message=str(exc), mode="UNAVAILABLE")
 
     return EngineResponse(
         code=0,

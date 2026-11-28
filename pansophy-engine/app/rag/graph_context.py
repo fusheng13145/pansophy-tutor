@@ -7,7 +7,10 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+
+import jieba
 
 from app.kg.repository import GraphRepository, GraphStoreUnavailableError
 from app.kg.schema import KnowledgeNode, KnowledgeRelation, RelationType
@@ -35,32 +38,76 @@ MAX_PREREQUISITE_RELATIONS = 3
 MAX_GRAPH_RELATIONS = 10
 
 
+_PUNCT = re.compile(r"[\s，。、；：！？“”‘’（）()\[\]{}.,;:!?/\\\-_]+")
+# 过泛的“节点名”不能因为一个短词命中就进入上下文；仍保留“计算机网络”“网络协议”等复合词。
+_GENERIC_NAMES = {"网络", "协议", "计算机", "数据", "互联网", "通信"}
+# 仅在分词重合时不计分的通用词；完整节点名仍可通过“全名出现在问题中”命中。
+_STOP_TERMS = _GENERIC_NAMES | {"特点", "作用", "工作", "如何", "什么", "哪些", "课程"}
+_MIN_MATCH_SCORE = 2.0
+
+
 def _normalize(text: str | None) -> str:
-    return (text or "").strip().lower()
+    return _PUNCT.sub("", (text or "").strip().lower())
+
+
+def _terms(text: str) -> set[str]:
+    return {token for token in jieba.lcut(_normalize(text)) if len(token) >= 2}
 
 
 def _term_hit(term: str, query: str) -> bool:
-    """归一化后双向包含匹配；过短（单字符）术语不参与，避免误命中。"""
+    """保留兼容接口：归一化后双向包含匹配；过短（单字符）术语不参与。"""
     term = _normalize(term)
-    if len(term) < 2:
-        return False
-    return term in query or query in term
+    return len(term) >= 2 and (term in query or query in term)
+
+
+def _match_score(node: KnowledgeNode, query: str, query_terms: set[str]) -> float:
+    """节点与问题的可解释对齐分：全名命中 > 别名命中 > 分词重合；泛词降权。"""
+    q = _normalize(query)
+    names = [(node.name, 1.0), *[(alias, 0.8) for alias in node.aliases]]
+    best = 0.0
+    for raw, factor in names:
+        name = _normalize(raw)
+        if len(name) < 2:
+            continue
+        score = 0.0
+        if name in q:
+            # 完整名称出现在问题里，长度越长信息量越大（上限 2 分）。
+            score = 5.0 + min(len(name), 10) / 10 * 2.0
+        elif q in name:
+            score = 3.0
+        overlap = len((_terms(raw) & query_terms) - _STOP_TERMS)
+        score += overlap * 2.0
+        if name in _GENERIC_NAMES and len(query_terms) > 1:
+            score -= 6.0
+        best = max(best, score * factor)
+    return best
 
 
 def match_nodes(query: str, nodes: list[KnowledgeNode]) -> list[KnowledgeNode]:
-    """按节点标准名或别名与查询词对齐；命中去重，保持节点表原顺序。"""
+    """按全名 / 别名 / 分词重合打分对齐，取分数最高且过阈值的节点。
+
+    相比“双向子串相加后按表顺序取前 5”，本实现能优先命中完整术语，并把“网络 / 协议”
+    这类泛词压下去；不调用模型，模型不可用时图谱增强仍可用。
+    """
     q = _normalize(query)
     if not q:
         return []
+    query_terms = _terms(query)
+    scored: list[tuple[float, int, KnowledgeNode]] = []
+    for order, node in enumerate(nodes):
+        score = _match_score(node, query, query_terms)
+        if score >= _MIN_MATCH_SCORE:
+            scored.append((score, order, node))
+    scored.sort(key=lambda item: (-item[0], item[1]))
     matched: list[KnowledgeNode] = []
     seen: set[str] = set()
-    for node in nodes:
-        names = [node.name, *node.aliases]
-        if any(_term_hit(name, q) for name in names):
-            if node.name not in seen:
-                matched.append(node)
-                seen.add(node.name)
-    return matched[:MAX_MATCHED_POINTS]
+    for _, _, node in scored:
+        if node.name not in seen:
+            matched.append(node)
+            seen.add(node.name)
+        if len(matched) >= MAX_MATCHED_POINTS:
+            break
+    return matched
 
 
 class GraphContextBuilder:

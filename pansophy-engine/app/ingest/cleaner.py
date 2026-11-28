@@ -5,9 +5,10 @@ import re
 _INVISIBLE = re.compile(r"[​‌‍﻿ ]")
 # 控制字符（保留换行 \n 与制表 \t）
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-_MULTI_SPACE = re.compile(r"[ \t　]+")
+_MULTI_SPACE = re.compile(r"[ \t　\u00a0]+")
 _MULTI_NL = re.compile(r"\n{3,}")
-
+# docx / PDF 抽取常见“每字之间夹空格”的版式噪声；仅在两个汉字之间移除，保留中英间空格。
+_CJK_GAP = re.compile(r"[\u4e00-\u9fff](?:[ \t　\u00a0]+[\u4e00-\u9fff]){2,}")
 _CJK_RE = re.compile(r"[一-鿿]")
 
 
@@ -24,9 +25,19 @@ def clean_text(text: str, *, merge_linebreaks: bool = True) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _MULTI_SPACE.sub(" ", text)
     text = _MULTI_NL.sub("\n\n", text)
+    text = _collapse_cjk_gaps(text)
     if merge_linebreaks:
         text = _merge_cjk_linebreaks(text)
     return text.strip()
+
+
+def _collapse_cjk_gaps(text: str) -> str:
+    """折叠连续 3 个以上“汉字 + 空格 + 汉字”的逐字间隔，避免误伤“第1章 概述”标题。"""
+    while True:
+        collapsed = _CJK_GAP.sub(lambda match: _MULTI_SPACE.sub("", match.group(0)), text)
+        if collapsed == text:
+            return text
+        text = collapsed
 
 
 def _merge_cjk_linebreaks(text: str) -> str:

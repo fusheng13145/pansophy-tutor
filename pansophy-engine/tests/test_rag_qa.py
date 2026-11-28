@@ -8,6 +8,7 @@ from app.main import app
 from app.rag.graph_context import GraphContext
 from app.rag.models import EmbeddingRecord, SearchHit
 from app.rag.embedding import EmbeddingUnavailableError
+from app.rag.index_store import IndexNotReadyError
 from app.rag.qa import QaResult, QaService
 from app.rag.routes import get_qa_service
 
@@ -220,7 +221,24 @@ def test_ask_route_marks_unavailable_when_llm_down():
     assert "对话模型不可用" in body["message"]
 
 
+def test_ask_route_returns_503_when_index_not_ready():
+    """索引未加载是服务未就绪，不能返回“课程资料中未找到依据”。"""
+    class _IndexDown:
+        def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None, history=None):
+            raise IndexNotReadyError("课程检索索引尚未加载")
+
+    client = _client(_IndexDown())
+
+    resp = client.post("/api/v1/rag/ask", json={"question": "测试", "course_ref": "CS101"})
+
+    body = resp.json()
+    assert body["code"] == 503
+    assert body["mode"] == "UNAVAILABLE"
+    assert "索引尚未加载" in body["message"]
+
+
 def test_ask_route_surfaces_embedding_balance_failure():
+
     """嵌入 402 不能落进"引擎暂时不可用"兜底，须透出余额原因。"""
     class _EmbeddingDown:
         def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None, history=None):

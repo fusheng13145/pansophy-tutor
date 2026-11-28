@@ -57,6 +57,9 @@ class VectorIndex(Protocol):
     def size(self) -> int:
         """当前记录数。"""
 
+    def records(self) -> list[EmbeddingRecord]:
+        """当前全部记录，供索引快照导出。"""
+
 
 class InMemoryVectorIndex:
     """进程内内存向量索引：单进程演示与测试等价实现，可随时重建。"""
@@ -95,3 +98,7 @@ class InMemoryVectorIndex:
 
     def size(self) -> int:
         return len(self._records)
+
+    def records(self) -> list[EmbeddingRecord]:
+        """当前全部记录，供索引快照导出。"""
+        return list(self._records.values())

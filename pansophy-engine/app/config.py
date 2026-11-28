@@ -64,6 +64,14 @@ class Settings(BaseSettings):
     rrf_k: int = 60
     keyword_weight: float = 0.4
     vector_weight: float = 0.6
+    # 候选重排（T6.2 改进后落地）：协议已保留，但默认关闭。清洗后 A/B 显示轻量词面
+    # 重排在 Top-5 上无稳定增益，故不默认启用；需要时可切到神经重排或开启本实现。
+    rerank_enabled: bool = False
+    rerank_candidates: int = 15
+    answer_context_top_k: int = 5
+    # 索引快照（T6.6 可复现性）：内存索引重启后从本地快照恢复；data/ 不入库
+    index_snapshot_path: str = 'data/index_snapshot.json.gz'
+    index_snapshot_enabled: bool = True
 
     # HyDE 查询扩展（T6.1）：默认关闭，开启后模型故障回退原问题，不阻断基础链路
     hyde_enabled: bool = False

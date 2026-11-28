@@ -50,6 +50,9 @@ class KeywordIndex(Protocol):
     def size(self) -> int:
         """当前记录数。"""
 
+    def records(self) -> list[EmbeddingRecord]:
+        """当前全部记录，供索引快照导出。"""
+
 
 class Bm25KeywordIndex:
     """基于 BM25Okapi 的内存关键词索引；语料变更后惰性重建。"""
@@ -111,3 +114,7 @@ class Bm25KeywordIndex:
 
     def size(self) -> int:
         return len(self._records)
+
+    def records(self) -> list[EmbeddingRecord]:
+        """当前全部记录（按写入顺序），供索引快照导出。"""
+        return [self._records[record_id] for record_id in self._ordered_ids]

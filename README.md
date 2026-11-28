@@ -56,8 +56,8 @@ pansophy-tutor/
    ```
 3. 启动中间件：`docker compose -f deploy/docker-compose.yml up -d`（也可本机直装 MySQL / Redis / MinIO / Neo4j，端口见上表）
 4. 后端：`cd pansophy-backend && mvn spring-boot:run`；文档对象存储由 `APP_STORAGE_PROVIDER` 选择（`local` 默认落 `data/uploads`，`minio` 需填 `MINIO_*` 凭据）
-5. 引擎：`cd pansophy-engine && .venv\Scripts\python.exe -m uvicorn app.main:app --port 8001`（Linux/macOS 用 `.venv/bin/python`）
-6. 前端：`cd pansophy-frontend && npm run dev`（开发态 `/api` 由 Vite 代理到 `127.0.0.1:8080`）
+5. 引擎：`cd pansophy-engine && .venv\Scripts\python.exe -m uvicorn app.main:app --port 8001`（Linux/macOS 用 `.venv/bin/python`）；首次入库后自动写 `data/index_snapshot.json.gz`，重启会恢复索引，`/health.index` 可核对 `records / snapshot_loaded`；索引为空时课程问答返回 503，不会伪装成“资料无依据”。
+6. 前端：`cd pansophy-frontend && npm run dev`（开发态 `/api` 由 Vite 代理到 `127.0.0.1:8080`）；若本机 8080 被占用，启动后端时指定 8081，并设 `VITE_PROXY_TARGET=http://127.0.0.1:8081`、用 `npm run dev -- --port 5180` 避开被占用的 5173。
 
 ## 模型与外部依赖
 
