@@ -120,6 +120,15 @@ def test_upsert_writes_nodes_and_relations_with_summary():
     assert len(rel_params["rels"]) == 1
 
 
+def test_node_upsert_does_not_overwrite_existing_chapter_with_null():
+    driver = _FakeDriver()
+    _repository(driver).upsert_graph(_graph())
+
+    query = driver.sessions[0].tx.runs[0][0]
+    assert "k.chapter = COALESCE(n.chapter, k.chapter)" in query
+    assert "k.prov_section = COALESCE(n.prov_section, k.prov_section)" in query
+
+
 def test_node_props_carry_status_definition_aliases_and_provenance():
     driver = _FakeDriver()
     _repository(driver).upsert_graph(_graph())
