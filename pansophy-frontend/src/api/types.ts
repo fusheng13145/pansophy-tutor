@@ -273,7 +273,12 @@ export interface QaAskRequest {
   courseId?: number | null
   chapterId?: number | null
   sessionId?: string | null
+  mode?: QaAnswerMode
+  temperature?: number | null
 }
+
+/** 问答模式：hybrid 混合 / graph 仅图谱 / vector 仅向量 / llm 仅大模型。 */
+export type QaAnswerMode = 'hybrid' | 'graph' | 'vector' | 'llm'
 
 /** 问答链路状态：FULL 完整 / DEGRADED 降级 / UNAVAILABLE 不可用。 */
 export type QaMode = 'FULL' | 'DEGRADED' | 'UNAVAILABLE' | string
@@ -282,6 +287,7 @@ export type QaMode = 'FULL' | 'DEGRADED' | 'UNAVAILABLE' | string
 export interface QaAskResponse {
   sessionId: string
   answer: string
+  answerMode: QaAnswerMode | null
   mode: QaMode
   provider: string | null
   model: string | null

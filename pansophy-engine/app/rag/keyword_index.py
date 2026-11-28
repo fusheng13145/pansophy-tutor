@@ -47,6 +47,9 @@ class KeywordIndex(Protocol):
     def clear(self) -> None:
         """清空索引。"""
 
+    def delete_by_doc(self, doc_name: str) -> int:
+        """按文档名删除其全部记录，返回删除条数。"""
+
     def size(self) -> int:
         """当前记录数。"""
 
@@ -111,6 +114,19 @@ class Bm25KeywordIndex:
         self._ordered_ids.clear()
         self._bm25 = None
         self._dirty = True
+
+    def delete_by_doc(self, doc_name: str) -> int:
+        removed = [record_id for record_id, record in self._records.items()
+                   if record.meta.get("doc") == doc_name]
+        for record_id in removed:
+            self._records.pop(record_id, None)
+            self._tokens.pop(record_id, None)
+        if removed:
+            self._ordered_ids = [record_id for record_id in self._ordered_ids
+                                 if record_id in self._records]
+            self._bm25 = None
+            self._dirty = True
+        return len(removed)
 
     def size(self) -> int:
         return len(self._records)

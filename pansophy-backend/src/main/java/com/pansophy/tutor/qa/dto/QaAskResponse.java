@@ -10,6 +10,7 @@ import java.util.List;
  *
  * @param sessionId     会话业务 ID（新建或续用的会话）
  * @param answer        模型生成的答案；依据不足时为保守话术
+ * @param answerMode    问答模式：hybrid / graph / vector / llm
  * @param mode          链路状态：FULL 完整 / DEGRADED 降级 / UNAVAILABLE 不可用
  * @param provider      对话模型提供方
  * @param model         对话模型标识
@@ -21,6 +22,7 @@ import java.util.List;
 public record QaAskResponse(
         String sessionId,
         String answer,
+        String answerMode,
         String mode,
         String provider,
         String model,

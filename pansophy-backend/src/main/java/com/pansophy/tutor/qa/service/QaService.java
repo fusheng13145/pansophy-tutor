@@ -82,6 +82,10 @@ public class QaService {
         body.put("course_id", effectiveCourseId);
         body.put("chapter_id", request.chapterId());
         body.put("history", history);
+        body.put("mode", normalizeMode(request.mode()));
+        if (request.temperature() != null) {
+            body.put("temperature", Math.max(0.0, Math.min(1.0, request.temperature())));
+        }
 
         String scene = continued ? SCENE_CONTINUE : SCENE_ASK;
         long start = System.currentTimeMillis();
@@ -104,6 +108,7 @@ public class QaService {
             return new QaAskResponse(
                     session.getSessionUid(),
                     answer,
+                    textOrNull(data.path("answer_mode").asText("")),
                     envelope.mode(),
                     provider,
                     model,
@@ -155,8 +160,15 @@ public class QaService {
         }
     }
 
-    private String resolveCourseRef(Long courseId) {
-        if (courseId == null) {
+    /** 仅接受四种受控模式，未知值回退混合检索，避免旧前端请求失败。 */
+    private static String normalizeMode(String mode) {
+        return switch (mode == null ? "" : mode) {
+            case "graph", "vector", "llm" -> mode;
+            default -> "hybrid";
+        };
+    }
+
+    private String resolveCourseRef(Long courseId) {        if (courseId == null) {
             return null;
         }
         Course course = courseService.requireCourseEntity(courseId);

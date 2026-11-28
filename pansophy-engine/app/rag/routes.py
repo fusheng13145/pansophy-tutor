@@ -22,6 +22,8 @@ class QaAskRequest(BaseModel):
     course_id: int | None = None
     chapter_id: int | None = None
     history: list[dict] = Field(default_factory=list)
+    mode: str = "hybrid"
+    temperature: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 def get_qa_service() -> QaService:
@@ -45,6 +47,8 @@ def ask(body: QaAskRequest, service: QaService = Depends(get_qa_service)) -> Eng
     question = body.question.strip()
     if not question:
         return EngineResponse(code=400, message="问题不能为空", mode="DEGRADED")
+    if body.mode not in {"hybrid", "graph", "vector", "llm"}:
+        return EngineResponse(code=400, message="不支持的问答模式", mode="DEGRADED")
 
     try:
         result = service.answer(
@@ -53,6 +57,8 @@ def ask(body: QaAskRequest, service: QaService = Depends(get_qa_service)) -> Eng
             course_id=body.course_id,
             chapter_id=body.chapter_id,
             history=body.history,
+            mode=body.mode,
+            temperature=body.temperature,
         )
     except LlmUnavailableError as exc:
         # 带上游原因（余额不足 / 鉴权失败 / 限流 / 连接失败），便于定位；不含密钥与响应体
@@ -72,6 +78,8 @@ def ask(body: QaAskRequest, service: QaService = Depends(get_qa_service)) -> Eng
         mode=result.mode,
         data={
             "answer": result.answer,
+            "answer_mode": result.answer_mode,
+            "temperature": result.temperature,
             "provider": result.provider,
             "model": result.model,
             "used_llm": result.used_llm,

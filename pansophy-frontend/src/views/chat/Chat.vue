@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   askQuestion,
@@ -7,9 +7,11 @@ import {
   fetchQaSessionDetail,
   fetchQaSessions,
 } from '@/api/qa'
-import { fetchCourses } from '@/api/course'
+import { fetchChapters, fetchCourses } from '@/api/course'
 import type {
+  ChapterView,
   CourseView,
+  QaAnswerMode,
   QaAskResponse,
   QaSessionView,
   SourceCitation,
@@ -21,6 +23,7 @@ interface ChatMessage {
   content: string
   sources: SourceCitation[]
   mode?: string
+  answerMode?: QaAnswerMode | null
   usedLlm?: boolean
   failed?: boolean
   failure?: string
@@ -31,13 +34,17 @@ interface ChatMessage {
 const NARROW_QUERY = '(max-width: 900px)'
 
 const courses = ref<CourseView[]>([])
+const chapters = ref<ChapterView[]>([])
 const sessions = ref<QaSessionView[]>([])
 const messages = ref<ChatMessage[]>([])
 const input = ref('')
+const answerMode = ref<QaAnswerMode>('hybrid')
+const temperature = ref(0.2)
 const route = useRoute()
 
 const activeSessionId = ref('')
 const pendingCourseId = ref<number | null>(null)
+const chapterId = ref<number | null>(null)
 const sending = ref(false)
 const sessionLoading = ref(false)
 const loadError = ref('')
@@ -54,6 +61,18 @@ let sessionLoadSeq = 0
 let narrowMedia: MediaQueryList | null = null
 
 const lockedCourse = computed(() => activeSessionId.value !== '')
+
+watch(pendingCourseId, async (id) => {
+  chapters.value = []
+  chapterId.value = null
+  if (id == null) return
+  try {
+    const resp = await fetchChapters(id)
+    chapters.value = resp.data
+  } catch {
+    chapters.value = []
+  }
+}, { immediate: true })
 
 const currentTitle = computed(() => {
   const current = sessions.value.find((item) => item.sessionId === activeSessionId.value)
@@ -217,12 +236,16 @@ async function requestAnswer(text: string) {
     const resp = await askQuestion({
       question: text,
       courseId: pendingCourseId.value ?? undefined,
+      chapterId: chapterId.value ?? undefined,
       sessionId: activeSessionId.value || undefined,
+      mode: answerMode.value,
+      temperature: temperature.value,
     })
     const data: QaAskResponse = resp.data
     reply.content = data.answer
     reply.sources = data.sources ?? []
     reply.mode = data.mode
+    reply.answerMode = data.answerMode
     reply.usedLlm = data.usedLlm
     activeSessionId.value = data.sessionId
     // 首轮新建会话后刷新侧栏；续问的末条摘要由列表接口重新下发。
@@ -441,7 +464,32 @@ onBeforeUnmount(() => {
             {{ sending ? '回答中…' : '发送' }}
           </button>
         </div>
-        <p class="composer-note">回答基于课程知识库与图谱检索生成；未检索到依据时不会脱离课程范围自由发挥，重要结论请以课程资料为准。</p>
+        <div class="composer-meta">
+          <label v-if="!lockedCourse && chapters.length" class="composer-mode">
+            章节范围
+            <select v-model="chapterId">
+              <option :value="null">全部章节</option>
+              <option v-for="chapter in chapters" :key="chapter.id" :value="chapter.id">
+                {{ chapter.title }}
+              </option>
+            </select>
+          </label>
+          <label class="composer-mode">
+            问答模式
+            <select v-model="answerMode">
+              <option value="hybrid">混合检索 + 图谱</option>
+              <option value="vector">仅向量检索</option>
+              <option value="graph">仅知识图谱</option>
+              <option value="llm">仅大模型</option>
+            </select>
+          </label>
+          <label class="composer-mode composer-temperature">
+            温度
+            <input v-model.number="temperature" type="range" min="0" max="1" step="0.1" />
+            <span>{{ temperature.toFixed(1) }}</span>
+          </label>
+          <p class="composer-note">回答基于课程知识库与图谱检索生成；未检索到依据时不会脱离课程范围自由发挥，重要结论请以课程资料为准。</p>
+        </div>
       </div>
     </div>
   </section>
@@ -898,9 +946,41 @@ onBeforeUnmount(() => {
   flex: none;
 }
 
+.composer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+
+.composer-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.composer-mode select {
+  height: 26px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 0 6px;
+}
+
+.composer-temperature input[type='range'] {
+  width: 72px;
+  accent-color: var(--accent);
+}
+
 .composer-note {
   max-width: 800px;
-  margin: 7px auto 0;
+  margin: 0;
   text-align: center;
   font-size: 10.5px;
   line-height: 1.5;

@@ -46,6 +46,8 @@ class QaResult:
     graph_degraded: bool = False
     hits: list[SearchHit] = field(default_factory=list)
     query_expansion: str = "off"
+    answer_mode: str = "hybrid"
+    temperature: float | None = None
 
 
 class QaService:
@@ -78,14 +80,20 @@ class QaService:
         course_id: int | None = None,
         chapter_id: int | None = None,
         history: list[dict] | None = None,
+        mode: str = "hybrid",
+        temperature: float | None = None,
     ) -> QaResult:
         general_knowledge = course_ref is None and course_id is None
-        if not general_knowledge and self._index_ready is not None and not self._index_ready():
+        effective_temperature = settings.llm_temperature if temperature is None else temperature
+        retrieval_enabled = mode in {"hybrid", "vector"}
+        graph_enabled = mode in {"hybrid", "graph"}
+        if not general_knowledge and retrieval_enabled and self._index_ready is not None \
+                and not self._index_ready():
             raise IndexNotReadyError("课程检索索引尚未加载，请先完成文档入库或恢复索引快照")
 
         search_query = question
         expansion = "off"
-        if self._expander is not None:
+        if retrieval_enabled and self._expander is not None:
             try:
                 draft = self._expander.expand(question)
             except LlmUnavailableError:
@@ -96,20 +104,23 @@ class QaService:
             else:
                 expansion = "fallback"
 
-        candidate_k = settings.rerank_candidates if self._reranker is not None else None
-        hits = self._retriever.retrieve(
-            search_query, k=candidate_k, course_id=course_id, chapter_id=chapter_id
-        )
-        if self._reranker is not None:
-            hits = self._reranker.rerank(
-                search_query, hits, top_k=settings.answer_context_top_k
+        hits: list[SearchHit] = []
+        if retrieval_enabled:
+            candidate_k = settings.rerank_candidates if self._reranker is not None else None
+            hits = self._retriever.retrieve(
+                search_query, k=candidate_k, course_id=course_id, chapter_id=chapter_id
             )
-        graph = self._graph_builder.build(question, course_ref or "")
+            if self._reranker is not None:
+                hits = self._reranker.rerank(
+                    search_query, hits, top_k=settings.answer_context_top_k
+                )
+        graph = self._graph_builder.build(question, course_ref or "") \
+            if graph_enabled else GraphContext()
         citations = extract_citations(hits, graph)
 
         # 限定课程且依据不足：文本与图谱均无命中，不调用模型，直接保守回答。
-        # 通识问答不套用该限制，否则"你是谁"这类常识问题也会被误拒答。
-        if not hits and graph.is_empty and not general_knowledge:
+        # 通识问答与“仅大模型”模式不套用该限制，否则会被误拒答。
+        if not hits and graph.is_empty and not general_knowledge and mode != "llm":
             return QaResult(
                 answer=self._fallback_answer,
                 citations=[],
@@ -120,15 +131,17 @@ class QaService:
                 graph_degraded=graph.degraded,
                 hits=hits,
                 query_expansion=expansion,
+                answer_mode=mode,
+                temperature=effective_temperature,
             )
 
         messages = assemble_messages(
             question, hits, graph, history,
-            general_knowledge=general_knowledge,
+            general_knowledge=general_knowledge or mode == "llm",
         )
         answer_text = self._llm.chat(
             messages,
-            temperature=settings.llm_temperature,
+            temperature=effective_temperature,
             max_tokens=settings.llm_max_tokens,
         )
 
@@ -142,6 +155,8 @@ class QaService:
             graph_degraded=graph.degraded,
             hits=hits,
             query_expansion=expansion,
+            answer_mode=mode,
+            temperature=effective_temperature,
         )
 
 

@@ -124,6 +124,15 @@ def persist_indexes(path: str | Path | None = None) -> int:
     return count
 
 
+def delete_document(doc_name: str) -> int:
+    """按文档名删除双索引中的记录并刷新快照；返回删除条数。"""
+    removed = get_vector_index().delete_by_doc(doc_name)
+    get_keyword_index().delete_by_doc(doc_name)
+    if removed:
+        persist_indexes()
+    return removed
+
+
 def reset_indexes() -> None:
     """清空单例，供测试隔离；生产链路不调用。"""
     global _embedder, _keyword_index, _vector_index, _snapshot_error, _snapshot_loaded

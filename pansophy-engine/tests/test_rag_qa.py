@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.common.contract import SourceCitation
 from app.kg.llm import LlmUnavailableError
+from app.kg.schema import EntityType, KnowledgeNode
 from app.main import app
 from app.rag.graph_context import GraphContext
 from app.rag.models import EmbeddingRecord, SearchHit
@@ -28,8 +29,10 @@ class _FakeRetriever:
 class _FakeGraphBuilder:
     def __init__(self, graph: GraphContext) -> None:
         self._graph = graph
+        self.calls = 0
 
     def build(self, query: str, course_ref: str) -> GraphContext:
+        self.calls += 1
         return self._graph
 
 
@@ -117,6 +120,53 @@ def test_general_question_without_hits_still_calls_llm():
     assert llm.messages[0][1]["content"].endswith("问题：你是谁")
 
 
+def test_vector_mode_skips_graph():
+    hits = [_hit("c1", "TCP 提供可靠传输", {"doc": "教材.pdf", "section": "5.9"})]
+    graph_builder = _FakeGraphBuilder(GraphContext(degraded=True))
+    llm = _FakeLlm("仅按文本片段回答。")
+    service = QaService(_FakeRetriever(hits), graph_builder, llm)
+
+    result = service.answer("TCP 如何可靠传输？", course_ref="CS101", mode="vector")
+
+    assert graph_builder.calls == 0
+    assert result.answer_mode == "vector"
+    assert result.graph_degraded is False
+    assert result.used_llm is True
+
+
+def test_graph_mode_skips_vector_retrieval_and_uses_entities():
+    graph = GraphContext(matched=[
+        KnowledgeNode(type=EntityType.CONCEPT, name="TCP", definition="可靠传输协议")
+    ])
+    retriever = _FakeRetriever([])
+    llm = _FakeLlm("TCP 是面向连接的可靠传输协议。")
+    service = QaService(retriever, _FakeGraphBuilder(graph), llm)
+
+    result = service.answer("TCP 是什么？", course_ref="CS101", mode="graph")
+
+    assert retriever.queries == []
+    assert result.answer_mode == "graph"
+    assert result.used_llm is True
+    assert result.hits == []
+    assert result.citations
+
+
+def test_llm_mode_skips_retrieval_and_graph_with_course_scope():
+    retriever = _FakeRetriever([_hit("c1", "不应出现", {"doc": "教材.pdf"})])
+    graph_builder = _FakeGraphBuilder(GraphContext())
+    llm = _FakeLlm("模型常识回答。")
+    service = QaService(retriever, graph_builder, llm)
+
+    result = service.answer("什么是 TCP？", course_ref="CS101", mode="llm")
+
+    assert retriever.queries == []
+    assert graph_builder.calls == 0
+    assert result.answer_mode == "llm"
+    assert result.used_llm is True
+    assert result.citations == []
+    assert "未限定具体课程" in llm.messages[0][0]["content"]
+
+
 def test_degraded_mode_when_graph_store_unavailable():
     hits = [_hit("c1", "传输层负责端到端通信", {"doc": "教材.pdf", "section": "5.1"})]
     graph = GraphContext(degraded=True)
@@ -181,7 +231,8 @@ class _StubQa:
         self._result = result
         self._fail = fail
 
-    def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None, history=None):
+    def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None,
+               history=None, mode="hybrid", temperature=None):
         if self._fail:
             raise LlmUnavailableError("model down")
         return self._result
@@ -224,7 +275,8 @@ def test_ask_route_marks_unavailable_when_llm_down():
 def test_ask_route_returns_503_when_index_not_ready():
     """索引未加载是服务未就绪，不能返回“课程资料中未找到依据”。"""
     class _IndexDown:
-        def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None, history=None):
+        def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None,
+               history=None, mode="hybrid", temperature=None):
             raise IndexNotReadyError("课程检索索引尚未加载")
 
     client = _client(_IndexDown())
@@ -241,7 +293,8 @@ def test_ask_route_surfaces_embedding_balance_failure():
 
     """嵌入 402 不能落进"引擎暂时不可用"兜底，须透出余额原因。"""
     class _EmbeddingDown:
-        def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None, history=None):
+        def answer(self, question, *, course_ref=None, course_id=None, chapter_id=None,
+               history=None, mode="hybrid", temperature=None):
             raise EmbeddingUnavailableError("嵌入 API 返回 402：账户余额不足或配额耗尽，请充值或更换兼容服务商")
 
     client = _client(_EmbeddingDown())

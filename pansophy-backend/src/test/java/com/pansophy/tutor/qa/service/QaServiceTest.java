@@ -152,6 +152,7 @@ class QaServiceTest {
         assertEquals(2, history.size());
         assertEquals("user", history.get(0).get("role"));
         assertEquals("上一轮问题", history.get(0).get("content"));
+        assertEquals("hybrid", payload.get("mode"));
 
         ArgumentCaptor<AiCallLog> logCaptor = ArgumentCaptor.forClass(AiCallLog.class);
         verify(aiCallLogMapper).insert(logCaptor.capture());
