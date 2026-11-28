@@ -80,6 +80,44 @@ def test_split_sections_recognizes_headings():
     ]
 
 
+def test_split_sections_ignores_page_header_like_lines():
+    text = (
+        "第 1 章 概述\n正文甲。\n"
+        "1.7.5 TCP/IP 的体系结构 36\n页眉残留。\n"
+        "1.7.5 TCP/IP 的体系结构\n正文乙。\n"
+        "2.4 GHz\n仅单位行。\n"
+        "209.0.0.5 A\n地址表残留。\n"
+        "第 1 章\n目录重复标题。\n"
+        "1.1 互联网起源\n正文丙。"
+    )
+    sections = split_sections(text)
+    assert sections == [
+        ("第 1 章 概述", "正文甲。"),
+        ("1.7.5 TCP/IP 的体系结构", "正文乙。\n2.4 GHz\n仅单位行。\n209.0.0.5 A\n地址表残留。\n第 1 章\n目录重复标题。"),
+        ("1.1 互联网起源", "正文丙。"),
+    ]
+
+
+def test_split_sections_rejects_no_title_chapter_and_deep_numbers():
+    text = (
+        "第 1 章\n目录页。\n"
+        "1.1.1.3 91.1.12 网络地址\n地址示例。\n"
+        "802.11 无线局域网的 MAC 层\n协议正文。\n"
+        "1.2.3 IP 地址\n正文。"
+    )
+    sections = split_sections(text)
+    assert [title for title, _ in sections] == [None, "1.2.3 IP 地址"]
+
+
+def test_split_sections_recognizes_appendix():
+    text = "第 9 章 无线网络\n正文。\n附录 A 部分习题的解答\n答案。\n附录 B 英文缩写词\n缩写。"
+    assert [title for title, _ in split_sections(text)] == [
+        "第 9 章 无线网络",
+        "附录 A 部分习题的解答",
+        "附录 B 英文缩写词",
+    ]
+
+
 def test_split_sections_without_heading():
     sections = split_sections("没有标题的一段正文。")
     assert sections == [(None, "没有标题的一段正文。")]
