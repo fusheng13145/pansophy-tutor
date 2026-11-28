@@ -11,7 +11,7 @@ import {
   RELATION_TEXT,
 } from '@/kg/labels'
 import { groupPeers } from '@/kg/peers'
-import { buildHierarchy, collapseDenseGraph } from '@/kg/layout'
+import { buildHierarchy, chapterGroupOf, collapseDenseGraph } from '@/kg/layout'
 
 const NODE_COLOR: Record<string, string> = {
   COURSE: '#5e6ad2',
@@ -30,7 +30,7 @@ const relations = ref<KgRelationView[]>([])
 const loading = ref(false)
 const error = ref('')
 const selectedName = ref<string | null>(null)
-const viewMode = ref<'force' | 'tree'>('force')
+const viewMode = ref<'force' | 'tree' | 'chapter'>('force')
 const collapseEnabled = ref(true)
 
 const currentCourse = computed(() => courses.value.find((course) => course.id === courseId.value) ?? null)
@@ -88,17 +88,21 @@ function eventNodeName(params: {
 /* -------------------------------- 派生数据 -------------------------------- */
 
 const chapterOptions = computed(() => {
-  const set = new Set<string>()
+  const counts = new Map<string, number>()
   for (const node of nodes.value) {
-    if (node.chapter) set.add(node.chapter)
+    const group = chapterGroupOf(node.chapter)
+    if (!group) continue
+    counts.set(group, (counts.get(group) ?? 0) + 1)
   }
-  return [...set].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }))
 })
 
 const visibleNodes = computed(() => {
   const base = structuredGraph.value.nodes
   if (!chapterFilter.value) return base
-  return base.filter((node) => node.chapter === chapterFilter.value)
+  return base.filter((node) => chapterGroupOf(node.chapter) === chapterFilter.value)
 })
 
 const visibleNodeNames = computed(() => new Set(visibleNodes.value.map((n) => n.name)))
@@ -203,7 +207,12 @@ watch(courseId, () => {
 })
 
 watch(chapterFilter, () => void renderChart())
-watch(viewMode, () => void renderChart())
+watch(viewMode, (mode) => {
+  if (mode === 'chapter' && !chapterFilter.value) {
+    chapterFilter.value = chapterOptions.value[0]?.name ?? ''
+  }
+  void renderChart()
+})
 watch(collapseEnabled, () => void renderChart())
 
 /* -------------------------------- 图谱渲染 -------------------------------- */
@@ -258,7 +267,7 @@ const chartOption = computed(() => {
           layout: 'orthogonal',
           orient: 'LR',
           roam: true,
-          initialTreeDepth: 1,
+          initialTreeDepth: 2,
           symbolSize: 8,
           label: { position: 'left', fontSize: 10, distance: 6 },
           labelLayout: { hideOverlap: true },
@@ -437,8 +446,8 @@ onBeforeUnmount(() => {
         <span class="field-label">章节过滤</span>
         <select v-model="chapterFilter" class="scope-select">
           <option :value="''">全部章节</option>
-          <option v-for="chapter in chapterOptions" :key="chapter" :value="chapter">
-            {{ chapter }}
+          <option v-for="chapter in chapterOptions" :key="chapter.name" :value="chapter.name">
+            {{ chapter.name }}（{{ chapter.count }}）
           </option>
         </select>
       </label>
@@ -446,6 +455,7 @@ onBeforeUnmount(() => {
         <span class="field-label">视图</span>
         <select v-model="viewMode" class="scope-select">
           <option value="force">力导向全图</option>
+          <option value="chapter">章节图谱</option>
           <option value="tree">层次树</option>
         </select>
       </label>

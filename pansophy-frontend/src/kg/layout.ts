@@ -7,6 +7,55 @@ export interface KgTreeNode {
   children?: KgTreeNode[]
 }
 
+const CHAPTER_TITLES: Record<string, string> = {
+  '1': '第1章 概述',
+  '2': '第2章 物理层',
+  '3': '第3章 数据链路层',
+  '4': '第4章 网络层',
+  '5': '第5章 传输层',
+  '6': '第6章 应用层',
+  '7': '第7章 网络安全',
+  '8': '第8章 互联网上的音频/视频服务',
+  '9': '第9章 无线网络和移动网络',
+}
+
+/** 章节显示名：`4.2.2 IP地址（续）` → `第4章 网络层`；无编号时保留原名。 */
+export function chapterGroupOf(chapter: string | null | undefined): string | null {
+  const raw = (chapter ?? '').trim()
+  if (!raw) return null
+  const match = /^(\d+)(?:\.(\d+))?/.exec(raw)
+  if (!match) return raw
+  return CHAPTER_TITLES[match[1]] ?? `第${match[1]}章`
+}
+
+interface ChapterPath {
+  chapter: string
+  section: string
+  subsection: string
+}
+
+/** 把教材章节串拆成“章 / 节 / 小节”，用于层次树三级骨架。 */
+function chapterPathOf(chapterLabel: string): ChapterPath | null {
+  const raw = chapterLabel.trim().replace(/[（(]\s*续\s*[）)]\s*$/, '').trim()
+  const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\s+(.*))?$/.exec(raw)
+  if (!match) return null
+  const [major, minor, patch] = [match[1], match[2], match[3]]
+  const title = (match[4] ?? '').replace(/\s+/g, '').trim()
+  const chapter = CHAPTER_TITLES[major] ?? `第${major}章`
+  if (!minor) {
+    return { chapter, section: '', subsection: '' }
+  }
+  const section = `${major}.${minor} 节`
+  if (!patch) {
+    return { chapter, section, subsection: '' }
+  }
+  return {
+    chapter,
+    section,
+    subsection: `${major}.${minor}.${patch}${title ? ` ${title}` : ''}`,
+  }
+}
+
 export interface CollapseOptions {
   /** 超过该节点数视为大图，默认 40。 */
   threshold?: number
@@ -161,18 +210,12 @@ export function buildHierarchy(
   return roots
 }
 
-/** 无真实课程 / 章节节点时，按 `chapter` 字段合成课程根与章节点。 */
+/** 无真实课程 / 章节节点时，按 `chapter` 字段合成“课程 → 章 → 节 → 小节 → 知识点”。 */
 function buildChapterHierarchy(
   nodes: KgNodeView[],
   parentOf: Map<string, string>,
   courseNameInput?: string,
 ): KgTreeNode[] {
-  const chapterNames = [...new Set(
-    nodes
-      .map((node) => node.chapter)
-      .filter((chapter): chapter is string => Boolean(chapter)),
-  )].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))
-
   const childrenOf = new Map<string, KgNodeView[]>()
   for (const node of nodes) {
     if (!parentOf.has(node.name)) continue
@@ -188,12 +231,48 @@ function buildChapterHierarchy(
     children: [],
   }
   const chapterGroups = new Map<string, KgTreeNode>()
-  const unclassified: KgTreeNode = {
-    name: '未归类知识点',
-    type: 'CHAPTER',
-    children: [],
-  }
+  const chapterOrder = new Map<string, number>()
+  const sectionGroups = new Map<string, KgTreeNode>()
+  const subsectionGroups = new Map<string, KgTreeNode>()
+  const unclassified: KgTreeNode = { name: '未归类知识点', type: 'CHAPTER', children: [] }
   const built = new Set<string>()
+
+  function groupFor(chapter: string): KgTreeNode {
+    const path = chapterPathOf(chapter)
+    if (!path) {
+      const flat = chapterGroups.get(chapter) ??
+        { name: chapter, type: 'CHAPTER', children: [] }
+      chapterGroups.set(chapter, flat)
+      return flat
+    }
+    const chapterKey = path.chapter
+    let chapterGroup = chapterGroups.get(chapterKey)
+    if (!chapterGroup) {
+      chapterGroup = { name: chapterKey, type: 'CHAPTER', children: [] }
+      chapterGroups.set(chapterKey, chapterGroup)
+      const order = /^第(\d+)/.exec(chapterKey)
+      chapterOrder.set(chapterKey, order ? Number(order[1]) : 999)
+    }
+    if (!path.section) return chapterGroup
+
+    const sectionKey = `${chapterKey}|${path.section}`
+    let sectionGroup = sectionGroups.get(sectionKey)
+    if (!sectionGroup) {
+      sectionGroup = { name: path.section, type: 'CHAPTER', children: [] }
+      sectionGroups.set(sectionKey, sectionGroup)
+      chapterGroup.children?.push(sectionGroup)
+    }
+    if (!path.subsection) return sectionGroup
+
+    const subsectionKey = `${sectionKey}|${path.subsection}`
+    let subsectionGroup = subsectionGroups.get(subsectionKey)
+    if (!subsectionGroup) {
+      subsectionGroup = { name: path.subsection, type: 'CHAPTER', children: [] }
+      subsectionGroups.set(subsectionKey, subsectionGroup)
+      sectionGroup.children?.push(subsectionGroup)
+    }
+    return subsectionGroup
+  }
 
   const build = (node: KgNodeView, stack = new Set<string>()): KgTreeNode | null => {
     if (built.has(node.name)) return null
@@ -210,17 +289,9 @@ function buildChapterHierarchy(
   const attach = (node: KgNodeView) => {
     const tree = build(node)
     if (!tree) return
-    const chapter = node.chapter && node.chapter !== node.name ? node.chapter : null
-    if (chapter) {
-      let group = chapterGroups.get(chapter)
-      if (!group) {
-        group = { name: chapter, type: 'CHAPTER', children: [] }
-        chapterGroups.set(chapter, group)
-      }
-      group.children?.push(tree)
-    } else {
-      unclassified.children?.push(tree)
-    }
+    const chapter = node.chapter?.trim()
+    const group = chapter ? groupFor(chapter) : unclassified
+    group.children?.push(tree)
   }
 
   // 先挂没有 CONTAINS 父节点的顶层节点，再兜底挂载环或断链中的节点。
@@ -231,10 +302,12 @@ function buildChapterHierarchy(
     if (!built.has(node.name)) attach(node)
   }
 
+  const sortedChapters = [...chapterGroups.entries()]
+    .sort(([a], [b]) => (chapterOrder.get(a) ?? 999) - (chapterOrder.get(b) ?? 999)
+      || a.localeCompare(b, 'zh-Hans-CN'))
+    .map(([, group]) => group)
   root.children = [
-    ...chapterNames
-      .map((name) => chapterGroups.get(name))
-      .filter((group): group is KgTreeNode => group !== undefined),
+    ...sortedChapters,
     ...(unclassified.children?.length ? [unclassified] : []),
   ]
   return [root]

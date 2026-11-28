@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHierarchy, collapseDenseGraph } from '@/kg/layout'
+import { buildHierarchy, chapterGroupOf, collapseDenseGraph } from '@/kg/layout'
 import type { KgNodeView, KgRelationView } from '@/api/types'
 
 function node(name: string, type: string, chapter: string | null = null): KgNodeView {
@@ -66,6 +66,34 @@ describe('buildHierarchy', () => {
     const unclassified = roots[0].children?.find((item) => item.name === '未归类知识点')
     expect(unclassified?.type).toBe('CHAPTER')
     expect(unclassified?.children?.map((item) => item.name)).toEqual(['DNS'])
+  })
+
+  it('带编号的 chapter 合成章 / 节 / 小节三级骨架', () => {
+    const nodes = [
+      node('IP地址', 'CONCEPT', '4.2.2 IP地址（续）'),
+      node('IP数据报', 'CONCEPT', '4.2.1 IP数据报格式'),
+      node('路由选择', 'CONCEPT', '4.3 路由选择协议'),
+      node('DNS', 'CONCEPT', null),
+    ]
+    const roots = buildHierarchy(nodes, [], { courseName: '计算机网络' })
+    const chapters = roots[0].children ?? []
+
+    expect(chapters.map((item) => item.name)).toEqual(['第4章 网络层', '未归类知识点'])
+    const chapter = chapters[0]
+    expect(chapter.children?.map((item) => item.name)).toEqual(['4.2 节', '4.3 节'])
+    const section = chapter.children?.[0]
+    expect(section?.children?.map((item) => item.name)).toEqual([
+      '4.2.2 IP地址',
+      '4.2.1 IP数据报格式',
+    ])
+    expect(section?.children?.[0].children?.map((item) => item.name)).toEqual(['IP地址'])
+    expect(chapter.children?.[1].children?.map((item) => item.name)).toEqual(['路由选择'])
+  })
+
+  it('chapterGroupOf 把编号章节归到章，并对无编号章节保留原值', () => {
+    expect(chapterGroupOf('4.2.2 IP地址（续）')).toBe('第4章 网络层')
+    expect(chapterGroupOf('第 5 章 传输层')).toBe('第 5 章 传输层')
+    expect(chapterGroupOf(null)).toBeNull()
   })
 })
 
