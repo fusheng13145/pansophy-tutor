@@ -15,9 +15,11 @@ export const RELATION_TYPES: string[] = [
 
 export const NODE_TYPE_TEXT: Record<string, string> = {
   COURSE: '课程',
-  CHAPTER: '章节',
+  CHAPTER: '章',
+  SECTION: '节',
   CONCEPT: '知识点',
   SUB_CONCEPT: '子知识点',
+  AGGREGATE: '更多知识点',
 }
 
 export const RELATION_TEXT: Record<string, string> = {

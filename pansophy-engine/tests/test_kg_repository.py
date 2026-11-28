@@ -175,6 +175,27 @@ def test_missing_endpoint_gets_candidate_placeholder_node():
     assert placeholder["definition"] is None
 
 
+def test_placeholder_chapter_falls_back_to_relation_section():
+    graph = KnowledgeGraph(
+        course_ref="CS101",
+        nodes=[KnowledgeNode(type=EntityType.CONCEPT, name="TCP协议", course_ref="CS101", provenance=_prov())],
+        relations=[
+            KnowledgeRelation(
+                source="传输层",
+                target="TCP协议",
+                type=RelationType.PRECEDES,
+                provenance=_prov(),
+            )
+        ],
+    )
+    driver = _FakeDriver()
+    _repository(driver).upsert_graph(graph)
+
+    placeholder = next(n for n in driver.sessions[0].tx.runs[0][1]["nodes"] if n["name"] == "传输层")
+    assert placeholder["chapter"] == "3.3"
+    assert placeholder["prov_section"] == "3.3"
+
+
 def test_connect_failure_raises_unavailable(monkeypatch):
     class _BrokenDriver:
         def verify_connectivity(self) -> None:

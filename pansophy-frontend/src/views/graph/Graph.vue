@@ -12,13 +12,15 @@ import {
   RELATION_TYPES,
 } from '@/kg/labels'
 import { groupPeers } from '@/kg/peers'
-import { buildHierarchy, chapterGroupOf, collapseDenseGraph } from '@/kg/layout'
+import { buildCatalogTree, chapterGroupOf, sampleDenseGraph } from '@/kg/layout'
 
 const NODE_COLOR: Record<string, string> = {
   COURSE: '#5e6ad2',
   CHAPTER: '#f2c94c',
+  SECTION: '#8b93a7',
   CONCEPT: '#3498db',
   SUB_CONCEPT: '#27ae60',
+  AGGREGATE: '#b8bcc8',
 }
 
 const courses = ref<CourseView[]>([])
@@ -32,7 +34,6 @@ const loading = ref(false)
 const error = ref('')
 const selectedName = ref<string | null>(null)
 const viewMode = ref<'force' | 'tree' | 'chapter'>('force')
-const collapseEnabled = ref(true)
 
 const currentCourse = computed(() => courses.value.find((course) => course.id === courseId.value) ?? null)
 
@@ -101,13 +102,12 @@ const chapterOptions = computed(() => {
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }))
 })
 
-const visibleNodes = computed(() => {
-  const base = structuredGraph.value.nodes
-  if (!chapterFilter.value) return base
-  return base.filter((node) => chapterGroupOf(node.chapter) === chapterFilter.value)
+const chapterScopedNodes = computed(() => {
+  if (!chapterFilter.value) return nodes.value
+  return nodes.value.filter((node) => chapterGroupOf(node.chapter) === chapterFilter.value)
 })
 
-const visibleNodeNames = computed(() => new Set(visibleNodes.value.map((n) => n.name)))
+const chapterScopedNames = computed(() => new Set(chapterScopedNodes.value.map((n) => n.name)))
 
 const relationTypeFilter = ref<string[]>([])
 const relationTypeCounts = computed(() => {
@@ -125,35 +125,45 @@ const filteredByType = computed(() => {
   return relations.value.filter((rel) => relationTypeFilter.value.includes(rel.type))
 })
 
-const visibleRelations = computed(() =>
+const chapterScopedRelations = computed(() =>
   filteredByType.value.filter(
     (rel) =>
-      visibleNodeNames.value.has(rel.source) && visibleNodeNames.value.has(rel.target),
+      chapterScopedNames.value.has(rel.source) && chapterScopedNames.value.has(rel.target),
   ),
-)
-
-/** 大图折叠：保留课程 / 章节骨架，选中节点时展开直接邻域（T6.14）。 */
-const structuredGraph = computed(() =>
-  collapseDenseGraph(nodes.value, filteredByType.value, {
-    enabled: viewMode.value === 'force' && collapseEnabled.value,
-    focus: selectedName.value,
-  }),
-)
-
-const hierarchyData = computed(() =>
-  buildHierarchy(visibleNodes.value, visibleRelations.value, {
-    courseName: currentCourse.value?.name,
-  }),
 )
 
 const degreeOf = computed(() => {
   const degree = new Map<string, number>()
-  for (const rel of visibleRelations.value) {
+  for (const rel of chapterScopedRelations.value) {
     degree.set(rel.source, (degree.get(rel.source) ?? 0) + 1)
     degree.set(rel.target, (degree.get(rel.target) ?? 0) + 1)
   }
   return degree
 })
+
+/** 力导向图只渲染有限节点；全量 2,726 节点会让 ECharts 布局与标签层直接卡死。 */
+const displayGraph = computed(() => {
+  let focus = selectedName.value
+  if (viewMode.value === 'chapter' && !focus) {
+    focus = [...chapterScopedNodes.value]
+      .sort((a, b) => (degreeOf.value.get(b.name) ?? 0) - (degreeOf.value.get(a.name) ?? 0))
+      .at(0)?.name ?? null
+  }
+  return sampleDenseGraph(chapterScopedNodes.value, chapterScopedRelations.value, {
+    maxNodes: viewMode.value === 'chapter' ? 70 : 120,
+    focus,
+    strategy: viewMode.value === 'chapter' ? 'hub' : 'section',
+  })
+})
+
+const chartNodes = computed(() => displayGraph.value.nodes)
+const chartRelations = computed(() => displayGraph.value.relations)
+const hierarchyData = computed(() =>
+  buildCatalogTree(chapterScopedNodes.value, chapterScopedRelations.value, {
+    courseName: currentCourse.value?.name,
+    maxConceptsPerSection: 4,
+  }),
+)
 
 const selectedNode = computed(() =>
   selectedName.value == null
@@ -173,7 +183,11 @@ const sourceDocTitle = computed(() => {
 const totalNodes = computed(() => nodes.value.length)
 const totalRelations = computed(() => relations.value.length)
 const filteredRelationsCount = computed(() => filteredByType.value.length)
-const hiddenCount = computed(() => structuredGraph.value.hiddenCount)
+const scopedNodesCount = computed(() => chapterScopedNodes.value.length)
+const displayedNodeCount = computed(() =>
+  viewMode.value === 'tree' ? scopedNodesCount.value : chartNodes.value.length,
+)
+const hiddenCount = computed(() => displayGraph.value.hiddenCount)
 
 /* -------------------------------- 数据加载 -------------------------------- */
 
@@ -232,7 +246,10 @@ watch(viewMode, (mode) => {
   }
   void renderChart()
 })
-watch(collapseEnabled, () => void renderChart())
+watch(selectedName, () => {
+  // 章节图谱是“中心 + 一跳邻居”，点其他节点即切换中心重新构图。
+  if (viewMode.value === 'chapter') void renderChart()
+})
 
 /* -------------------------------- 图谱渲染 -------------------------------- */
 
@@ -247,16 +264,41 @@ function lineStyle(type: string): 'solid' | 'dashed' | 'dotted' {
   return 'solid'
 }
 
-type TreeNodeLike = { name: string; type: string; children?: TreeNodeLike[] }
+type TreeNodeLike = {
+  name: string
+  type: string
+  children?: TreeNodeLike[]
+  knowledgeCount?: number
+  sectionKey?: string
+  aggregate?: boolean
+}
 
 function toEchartTree(node: TreeNodeLike): Record<string, unknown> {
+  const isConcept = node.type === 'CONCEPT' || node.type === 'SUB_CONCEPT'
+  const id = isConcept
+    ? node.name
+    : node.aggregate
+      ? `__aggregate__${node.name}`
+      : `__${node.type}__${node.sectionKey ?? node.name}`
   return {
-    id: node.name,
+    id,
     name: node.name,
-    symbolSize: node.type === 'COURSE' ? 14 : node.type === 'CHAPTER' ? 10 : 7,
+    type: node.type,
+    knowledgeCount: node.knowledgeCount,
+    sectionKey: node.sectionKey,
+    aggregate: node.aggregate,
+    symbolSize: node.type === 'COURSE' ? 16 : node.type === 'CHAPTER' ? 12 : 7,
     itemStyle: { color: NODE_COLOR[node.type] ?? '#8a8a94' },
     label: node.type === 'COURSE'
-      ? { position: 'top', fontSize: 12, fontWeight: 'bold' }
+      ? {
+          position: 'top',
+          rotate: 0,
+          fontSize: 13,
+          fontWeight: 'bold',
+          backgroundColor: '#fff',
+          padding: [3, 6],
+          borderRadius: 4,
+        }
       : undefined,
     children: node.children?.map(toEchartTree),
   }
@@ -265,46 +307,92 @@ function toEchartTree(node: TreeNodeLike): Record<string, unknown> {
 const chartOption = computed(() => {
   if (viewMode.value === 'tree') {
     const roots = hierarchyData.value.map((node) => toEchartTree(node as unknown as TreeNodeLike))
-    // ECharts tree 的 data 只取一个根；无课程节点时 buildHierarchy 返回多根，
-    // 这里统一收口到一个课程根，避免只显示第一个节点。
-    const treeData = roots.length <= 1
-      ? roots
-      : [{
-          id: '__course_root__',
-          name: currentCourse.value?.name ?? '课程知识图谱',
-          symbolSize: 14,
-          itemStyle: { color: NODE_COLOR.COURSE },
-          label: { position: 'top', fontSize: 12, fontWeight: 'bold' },
-          children: roots,
-        }]
+    // 进入单章目录时把章作为树根，避免课程根与章节点在径向布局里挤在同一条轴线上。
+    const singleChapter = chapterFilter.value
+      ? (roots[0]?.children as Record<string, unknown>[] | undefined)
+      : undefined
+    const treeData = singleChapter?.length === 1
+      ? singleChapter
+      : roots.length <= 1
+        ? roots
+        : [{
+            id: '__course_root__',
+            name: currentCourse.value?.name ?? '课程知识图谱',
+            symbolSize: 16,
+            itemStyle: { color: NODE_COLOR.COURSE },
+            label: { position: 'top', fontSize: 13, fontWeight: 'bold' },
+            children: roots,
+          }]
     return {
-      tooltip: { trigger: 'item' },
+      tooltip: {
+        trigger: 'item',
+        formatter: (params: { name?: string; data?: TreeNodeLike }) => {
+          const count = params.data?.knowledgeCount
+          return count ? `${params.name}<br/>共 ${count} 个知识点` : String(params.name ?? '')
+        },
+      },
       series: [
         {
           type: 'tree',
           data: treeData,
-          layout: 'orthogonal',
-          orient: 'LR',
+          // 目录树用径向布局：课程居中、章外环、节按需展开。
+          // 旧实现的 LR 正交树把 2,726 个叶子压在同一列，标签必然重叠。
+          layout: 'radial',
+          radius: '75%',
           roam: true,
-          initialTreeDepth: 2,
-          symbolSize: 8,
-          label: { position: 'left', fontSize: 10, distance: 6 },
-          labelLayout: { hideOverlap: true },
-          leaves: { label: { position: 'right', fontSize: 10 } },
-          emphasis: { focus: 'descendant' },
+          // 课程全图只展示到章；单章目录只展示到节，再点节展开代表知识点。
+          initialTreeDepth: 1,
           expandAndCollapse: true,
-          animationDuration: 500,
+          symbol: 'circle',
+          lineStyle: { width: 1.3, curveness: 0.08, color: '#A5ABB6', opacity: 0.8 },
+          label: {
+            position: 'right',
+            align: 'left',
+            rotate: 0,
+            fontSize: 10,
+            distance: 6,
+            overflow: 'truncate',
+            width: 120,
+            formatter: (params: { name?: string; data?: TreeNodeLike }) => {
+              const name = String(params.name ?? '')
+              if (params.data?.type === 'SECTION') {
+                const code = name.match(/\d+(?:\.\d+)+/)?.[0]
+                return code ?? name.slice(0, 6)
+              }
+              if (params.data?.type === 'CONCEPT' || params.data?.type === 'SUB_CONCEPT') {
+                return name.length > 9 ? `${name.slice(0, 9)}…` : name
+              }
+              const count = params.data?.knowledgeCount
+              return count ? `${name}（${count}）` : name
+            },
+          },
+          labelLayout: { hideOverlap: true },
+          levels: [
+            { symbolSize: 16, label: { fontSize: 13, fontWeight: 'bold' } },
+            { symbolSize: 12, label: { fontSize: 12, fontWeight: '600' } },
+            { symbolSize: 8, label: { fontSize: 10 } },
+            { symbolSize: 6, label: { show: false } },
+            { symbolSize: 5, label: { show: false } },
+          ],
+          emphasis: { focus: 'descendant', lineStyle: { width: 2.2, opacity: 1 } },
+          animationDuration: 300,
+          animationDurationUpdate: 250,
+          animationEasing: 'cubicOut',
         },
       ],
     }
   }
 
-  const dense = visibleNodes.value.length > 40
-  const compact = visibleNodes.value.length <= 200
-  const data = visibleNodes.value.map((node) => {
+  const displayed = chartNodes.value
+  const dense = displayed.length > 40
+  const degrees = displayed.map((node) => degreeOf.value.get(node.name) ?? 0).sort((a, b) => b - a)
+  // 只给度数最高的约 20 个枢纽节点显示常驻标签，其余节点靠 hover / 点击查看，
+  // 避免 100+ 个标签叠成一团（旧图“看不清”的主要原因之一）。
+  const labelCutoff = Math.max(8, degrees[Math.min(19, degrees.length - 1)] ?? 0)
+  const data = displayed.map((node) => {
     const degree = degreeOf.value.get(node.name) ?? 0
-    const size = 12 + Math.min(18, degree * 1.5)
-    const showLabel = !dense || node.type === 'CHAPTER' || node.type === 'COURSE' || degree >= 3
+    const size = 7 + Math.min(15, degree * 1.2)
+    const showLabel = !dense || degree >= labelCutoff || node.type === 'COURSE' || node.type === 'CHAPTER'
     return {
       id: node.name,
       name: node.name,
@@ -316,13 +404,13 @@ const chartOption = computed(() => {
       label: { show: showLabel, fontSize: 10, silent: true },
     }
   })
-  const links = visibleRelations.value.map((rel) => ({
+  const links = chartRelations.value.map((rel) => ({
     source: rel.source,
     target: rel.target,
     value: RELATION_TEXT[rel.type] ?? rel.type,
-    lineStyle: { type: lineStyle(rel.type), width: 1.2, curveness: 0.08 },
+    lineStyle: { type: lineStyle(rel.type), width: 1.1, curveness: 0.08, opacity: 0.65 },
     label: {
-      show: visibleNodes.value.length <= 40,
+      show: displayed.length <= 30,
       fontSize: 9,
       formatter: RELATION_TEXT[rel.type] ?? rel.type,
     },
@@ -341,21 +429,22 @@ const chartOption = computed(() => {
         layout: 'force',
         roam: true,
         draggable: true,
+        zoom: 0.82,
         data,
         links,
         categories: NODE_CATEGORIES.map((t) => ({ name: NODE_TYPE_TEXT[t] ?? t })),
+        // 用环形初始化代替随机散点，再做一次静态力导向收敛；关闭持续动画，
+        // 避免每帧重排 2,000+ 节点的布局与标签层。
         force: {
-          // 精简后只有几十个节点，收缩斥力避免节点跑出画布；
-          // 大图保留较大斥力，靠缩放/平移浏览。
-          repulsion: compact ? 70 : 240,
-          edgeLength: compact ? 45 : 90,
-          gravity: compact ? 0.25 : 0.08,
-          // 力导向持续动画会不断把节点拉回原位，拖拽后立即回弹；
-          // 大图也会抢占主线程，统一关闭布局动画，拖拽落点保持稳定。
+          initLayout: 'circular',
+          repulsion: 180,
+          edgeLength: 70,
+          gravity: 0.06,
+          friction: 0.9,
           layoutAnimation: false,
         },
         edgeSymbol: ['none', 'arrow'],
-        edgeSymbolSize: 7,
+        edgeSymbolSize: 6,
         labelLayout: { hideOverlap: true },
         emphasis: {
           focus: 'adjacency',
@@ -384,8 +473,22 @@ async function renderChart() {
     if (!chartInstance) {
       chartInstance = init(chartRef.value)
       chartInstance.on('click', (params) => {
+        const treeNode = params?.data as { type?: string; name?: string } | undefined
+        if (viewMode.value === 'tree' && treeNode?.type) {
+          if (treeNode.type === 'COURSE') {
+            chapterFilter.value = ''
+          } else if (treeNode.type === 'CHAPTER') {
+            chapterFilter.value = String(treeNode.name ?? '')
+          }
+          return
+        }
         const id = params?.data?.id
-        if (id != null) selectedName.value = String(id)
+        if (id == null) return
+        const name = String(id)
+        // 树上的章 / 节 / 聚合节点是合成节点，不能当作知识点详情选中。
+        if (nodes.value.some((node) => node.name === name)) {
+          selectedName.value = name
+        }
       })
       chartInstance.on('mousedown', (params) => {
         const id = eventNodeName(params)
@@ -512,14 +615,19 @@ onBeforeUnmount(() => {
           <option value="tree">层次树</option>
         </select>
       </label>
-      <label v-if="viewMode === 'force' && totalNodes > 40" class="collapse-toggle">
-        <input v-model="collapseEnabled" type="checkbox" />
-        大图精简
-      </label>
       <div class="kg-stats">
         <span class="stat-chip">
-          {{ totalNodes }} 节点 · {{ filteredRelationsCount }} / {{ totalRelations }} 关系
-          <template v-if="hiddenCount"> · 已折叠 {{ hiddenCount }} 节点</template>
+          <template v-if="viewMode === 'tree'">
+            目录树覆盖 {{ scopedNodesCount }} 个知识点 · 每节 4 个代表
+          </template>
+          <template v-else>
+            显示 {{ displayedNodeCount }} / {{ scopedNodesCount }} 节点（全课程 {{ totalNodes }}） ·
+            {{ filteredRelationsCount }} / {{ totalRelations }} 关系
+            · 当前连线 {{ chartRelations.length }}
+          </template>
+          <template v-if="viewMode !== 'tree' && hiddenCount"> · 已抽样 {{ hiddenCount }} 节点</template>
+          <template v-if="viewMode === 'tree'"> · 点击章进入该章，选“全部章节”返回</template>
+          <template v-if="viewMode === 'chapter'"> · 中心概念 + 关联邻域</template>
         </span>
       </div>
       <div v-if="relationTypeCounts.length" class="kg-relation-filters">
@@ -555,11 +663,11 @@ onBeforeUnmount(() => {
 
     <div class="kg-grid">
       <section class="panel kg-canvas-panel">
-        <div v-if="!loading && !visibleNodes.length" class="kg-empty">
+        <div v-if="!loading && !chapterScopedNodes.length" class="kg-empty">
           <b>{{ error ? '图谱数据未能加载' : courses.length === 0 ? '暂无可用课程' : '该课程还没有知识节点' }}</b>
           <p>知识点与关系入库后将在此展示。</p>
         </div>
-        <div ref="chartRef" class="kg-canvas" v-show="visibleNodes.length"></div>
+        <div ref="chartRef" class="kg-canvas" v-show="chapterScopedNodes.length"></div>
       </section>
 
       <aside class="panel kg-side">
@@ -585,7 +693,11 @@ onBeforeUnmount(() => {
               <span>相关（横向弱关联）</span>
             </div>
           </div>
-          <p class="kg-hint">点击图中节点查看定义、所属章节与前后驱关系；滚轮缩放，拖拽平移。</p>
+          <p class="kg-hint">
+            层次树点击“章”进入该章目录（章节过滤选“全部章节”返回全课程），点击“节”展开代表知识点；
+            全图按节抽样、章节图谱以核心概念 + 关联邻域展示，点击其他节点即可切换中心。
+            滚轮缩放，拖拽平移。
+          </p>
         </template>
 
         <template v-else>
@@ -723,15 +835,6 @@ onBeforeUnmount(() => {
 
 .kg-stats {
   flex: 1;
-}
-
-.collapse-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-muted);
-  height: 36px;
 }
 
 .stat-chip {

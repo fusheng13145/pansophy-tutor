@@ -48,12 +48,15 @@ def _now() -> str:
 
 def _node_props(node: KnowledgeNode, course_ref: str | None) -> dict:
     prov = node.provenance
+    # 关系端点占位节点往往没有 chapter，但同一批关系带有 prov_section；
+    # 用来源小节兜底，避免后续层次树把大量知识点丢进“未归类”。
+    chapter = node.chapter or (prov.section if prov else None)
     return {
         "name": node.name,
         "type": node.type.value,
         "definition": node.definition,
         "aliases": node.aliases,
-        "chapter": node.chapter,
+        "chapter": chapter,
         "order_index": node.order_index,
         "status": node.status.value,
         "course_ref": course_ref or node.course_ref,
